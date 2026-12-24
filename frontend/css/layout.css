@@ -1,14 +1,58 @@
 /*
  * Application shell: top bar + page content.
- *   Desktop (>= 1024px): brand, search and actions on top, navigation as a row of pill tabs
+ *   Desktop (>= 1024px): brand, search and actions on top, navigation as a row of tabs
  *   Smaller screens:      navigation lives in a slide-out drawer opened from the top bar
  */
 
 .app {
   /* Height of everything above the page, used by full-height pages such as chat */
-  --shell-offset: calc(var(--topbar-height) + 1px);
+  --shell-offset: calc(var(--topbar-height) + var(--subnav, 0px) + 1px);
 
   min-height: 100vh;
+}
+
+/* Pages inside a menu group (Practice, Materials, Friends) have a second row of tabs. The class
+   is in the HTML so the height is right before the shell mounts. */
+.app--subnav {
+  --subnav: var(--subnav-height);
+}
+
+.subnav {
+  max-width: var(--content-max-width);
+  height: var(--subnav-height);
+  margin: 0 auto;
+  padding: 0 var(--space-md);
+}
+
+.subnav ul {
+  display: flex;
+  gap: var(--space-lg);
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  overflow-x: auto;
+  list-style: none;
+  scrollbar-width: none;
+}
+
+.subnav a {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-xs);
+  height: 100%;
+  color: var(--color-text-muted);
+  font-size: var(--text-label-lg-size);
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.subnav a:hover,
+.subnav a[aria-current='page'] {
+  color: var(--color-text);
+}
+
+.subnav a[aria-current='page'] {
+  font-weight: 600;
 }
 
 .app__column {
@@ -82,7 +126,6 @@
   z-index: 20;
   background: var(--color-topbar);
   border-bottom: 1px solid var(--color-border);
-  backdrop-filter: saturate(1.6) blur(12px);
 
   /*
    * The header is empty in the HTML until app-shell.js fills it in. Reserving its final height
@@ -121,36 +164,16 @@
   width: 34px;
   height: 34px;
   object-fit: contain;
-  filter: drop-shadow(0 2px 4px rgb(0 0 0 / 18%));
 }
 
 /* The bar slides away while scrolling down and comes back when scrolling up
-   (topbar-scroll.js); the bird flies in as it returns. */
+   (topbar-scroll.js). */
 .topbar {
   transition: transform 240ms cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 
 .topbar--hidden {
   transform: translateY(calc(-100% - 2px));
-}
-
-.topbar--reveal .topbar__bird img {
-  animation: topbar-bird-fly-in 650ms cubic-bezier(0.3, 1.3, 0.5, 1) both;
-}
-
-@keyframes topbar-bird-fly-in {
-  0% {
-    opacity: 0;
-    transform: translate(-48px, -26px) rotate(-28deg) scale(0.55);
-  }
-  60% {
-    opacity: 1;
-    transform: translate(4px, 3px) rotate(8deg) scale(1.08);
-  }
-  100% {
-    opacity: 1;
-    transform: none;
-  }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -203,8 +226,7 @@
 }
 
 .page-header h1 {
-  font-weight: 700;
-  letter-spacing: -0.5px;
+  font-weight: 600;
 }
 
 .grid {
@@ -217,7 +239,7 @@
 @media (max-width: 639px) {
   .app {
     /* Two 44px rows, 8px between them, 10px padding above and below, and the border */
-    --shell-offset: calc(2 * var(--tap-target) + 28px + 1px);
+    --shell-offset: calc(2 * var(--tap-target) + 28px + var(--subnav, 0px) + 1px);
   }
 
   .topbar__inner {
@@ -237,11 +259,6 @@
     order: 10;
     flex-basis: 100%;
     max-width: none;
-  }
-
-  /* Room for Settings and the profile picture: Friends is also in the drawer */
-  .topbar__friends {
-    display: none !important;
   }
 
   /* Menu, bird and the action buttons share the first row: keep it on one line */
@@ -274,6 +291,7 @@
 /* Tablet and up: roomier spacing */
 @media (min-width: 768px) {
   .topbar__inner,
+  .subnav,
   .page {
     padding-left: var(--space-lg);
     padding-right: var(--space-lg);
@@ -289,10 +307,10 @@
   }
 }
 
-/* Desktop: navigation moves out of the drawer into a row of pill tabs under the top bar */
+/* Desktop: navigation moves out of the drawer into a row of tabs under the top bar */
 @media (min-width: 1024px) {
   .app {
-    --shell-offset: calc(var(--topbar-height) + var(--topnav-height) + 1px);
+    --shell-offset: calc(var(--topbar-height) + var(--topnav-height) + var(--subnav, 0px) + 1px);
   }
 
   .sidebar,
@@ -326,5 +344,86 @@
 
   .grid--main-aside {
     grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
+  }
+}
+
+/* ---------- Reminder question and "Coming back" on the admin page ---------- */
+.card.reminder-prompt {
+  display: flex;
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-sm) var(--space-md);
+}
+
+.reminder-prompt__question {
+  flex: 1 1 16rem;
+  margin: 0;
+}
+
+.reminder-prompt__actions {
+  display: flex;
+  gap: var(--space-sm);
+}
+
+.reminder-prompt__actions .button {
+  min-width: 5rem;
+  min-height: 44px;
+}
+
+.back-period {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--space-sm) var(--space-md);
+}
+
+.back-period .form-field {
+  flex: 1 1 9rem;
+  max-width: 14rem;
+}
+
+.back-summary {
+  display: grid;
+  gap: var(--space-md);
+}
+
+.back-heading {
+  margin: var(--space-sm) 0 0;
+  font-size: var(--text-title-md-size);
+}
+
+.admin-card[aria-busy='true'] .back-summary,
+.admin-card[aria-busy='true'] .back-list {
+  opacity: 0.6;
+}
+
+/* On phones every row is a small card and each value keeps its column name. The selectors are
+   stronger than the users table's own phone layout in components.css. */
+@media (max-width: 720px) {
+  .admin-table.back-table tr {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .admin-table.back-table td:nth-child(n) {
+    display: flex;
+    grid-column: 1;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: var(--space-md);
+    width: 100%;
+  }
+
+  .admin-table.back-table td::before {
+    flex: 0 1 45%;
+    color: var(--color-text-muted);
+    content: attr(data-label);
+  }
+
+  .admin-table.back-table .back-table__value {
+    min-width: 0;
+    overflow-wrap: anywhere;
+    text-align: right;
   }
 }

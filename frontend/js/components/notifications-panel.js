@@ -10,7 +10,7 @@ import {
 import { getLanguage, t } from '../i18n/index.js';
 import { el, icon } from '../utils/dom.js';
 import { errorMessage } from '../utils/errors.js';
-import { formatDateTime } from '../utils/format.js';
+import { dateFormat, formatDateTime } from '../utils/format.js';
 
 /** Icon and colour for each kind of notification. */
 const KINDS = {
@@ -54,7 +54,7 @@ function relativeTime(date) {
   if (seconds < 3600) return t('notif.minutesAgo', { n: Math.floor(seconds / 60) });
   if (seconds < 86_400) return t('notif.hoursAgo', { n: Math.floor(seconds / 3600) });
   if (seconds < 7 * 86_400) return t('notif.daysAgo', { n: Math.floor(seconds / 86_400) });
-  return new Intl.DateTimeFormat(getLanguage(), { day: 'numeric', month: 'short' }).format(date);
+  return dateFormat(getLanguage(), { day: 'numeric', month: 'short' }).format(date);
 }
 
 /**

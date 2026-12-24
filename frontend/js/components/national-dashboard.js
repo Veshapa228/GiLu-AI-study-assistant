@@ -5,7 +5,9 @@ import { getNationalProgress } from '../api/national-exams.js';
 import { t } from '../i18n/index.js';
 import { el, icon } from '../utils/dom.js';
 import { attemptHref, attemptTitle, subjectName } from './national-labels.js';
+import { weakTopicList } from './weak-topics.js';
 
+const TOPICS_SHOWN = 6;
 const ALL_HREF = '/exams.html#national-exams';
 
 /** @param {HTMLElement} container */
@@ -89,38 +91,43 @@ export function mountNationalProgress(container) {
               ),
             )
           : null,
+        data.weak_topics.length
+          ? el('div', { className: 'national-dash__topics' }, [
+              el('h3', { text: t('topics.title') }),
+              ...weakTopicList(data.weak_topics.slice(0, TOPICS_SHOWN), {
+                examFor: (key) => data.subjects.find((item) => item.subject === key)?.last_exam_id,
+                showSubject: true,
+              }),
+            ])
+          : null,
         data.in_progress.length
-          ? el('div', { className: 'national__mine' }, [
-              el('h3', { className: 'national__mine-title', text: t('national.dashUnfinished') }),
+          ? el('div', {}, [
+              el('h3', { text: t('national.dashUnfinished') }),
               el(
                 'ul',
-                { className: 'national__mine-list' },
+                { className: 'line-list' },
                 data.in_progress.map((attempt) =>
                   el('li', {}, [
-                    el(
-                      'a',
-                      { className: 'national-attempt', attrs: { href: attemptHref(attempt) } },
-                      [
-                        el('span', { className: 'national-attempt__body' }, [
-                          el('span', {
-                            className: 'national-attempt__title',
-                            text: attemptTitle(attempt),
-                          }),
-                          el('span', {
-                            className: 'national-attempt__meta',
-                            text: t(
-                              attempt.kind === 'official'
-                                ? 'national.kindReal'
-                                : 'national.kindSimilar',
-                            ),
-                          }),
-                        ]),
+                    el('a', { className: 'line-row', attrs: { href: attemptHref(attempt) } }, [
+                      el('span', { className: 'line-row__main' }, [
                         el('span', {
-                          className: 'national-attempt__continue',
-                          text: t('national.continue'),
+                          className: 'line-row__title',
+                          text: attemptTitle(attempt),
                         }),
-                      ],
-                    ),
+                        el('span', {
+                          className: 'line-row__detail',
+                          text: t(
+                            attempt.kind === 'official'
+                              ? 'national.kindReal'
+                              : 'national.kindSimilar',
+                          ),
+                        }),
+                      ]),
+                      el('span', {
+                        className: 'line-row__value',
+                        text: t('national.continue'),
+                      }),
+                    ]),
                   ]),
                 ),
               ),

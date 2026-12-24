@@ -2,6 +2,7 @@ import { requireAuth } from '../api/auth.js';
 import { apiRequest, ApiError } from '../api/client.js';
 import { listMessageReports, resolveMessageReport } from '../api/messages.js';
 import { mountAppShell } from '../components/app-shell.js';
+import { mountComingBack } from '../components/coming-back.js';
 import { getLanguage, t } from '../i18n/index.js';
 import { el, icon, setBusy } from '../utils/dom.js';
 import { avatar } from '../components/share-dialog.js';
@@ -511,6 +512,7 @@ async function init() {
   }
 
   contentEl.hidden = false;
+  void mountComingBack(document.getElementById('coming-back'));
   try {
     renderUsage(await fetchUsage());
   } catch (error) {

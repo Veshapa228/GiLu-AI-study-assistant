@@ -19,6 +19,7 @@
     <link rel="stylesheet" href="/css/base.css" />
     <link rel="stylesheet" href="/css/layout.css" />
     <link rel="stylesheet" href="/css/components.css" />
+    <link rel="stylesheet" href="/css/paper.css" />
     <script src="/js/boot.js"></script>
     <script type="module" src="/js/pages/settings.js"></script>
   </head>
@@ -77,6 +78,17 @@
                         <use href="/assets/icons.svg#badge"></use>
                       </svg>
                       <span data-i18n="settings.profile">Public profile</span>
+                      <svg class="icon settings__chevron" aria-hidden="true">
+                        <use href="/assets/icons.svg#chevron_right"></use>
+                      </svg>
+                    </a>
+                  </li>
+                  <li>
+                    <a class="settings__tab" href="#parent" data-section="parent">
+                      <svg class="icon" aria-hidden="true">
+                        <use href="/assets/icons.svg#group"></use>
+                      </svg>
+                      <span data-i18n="parentReport.menu">Weekly parent report</span>
                       <svg class="icon settings__chevron" aria-hidden="true">
                         <use href="/assets/icons.svg#chevron_right"></use>
                       </svg>
@@ -499,6 +511,29 @@
                 </section>
               </div>
             </div>
+            <div id="settings-parent" class="settings__panel" data-section="parent" hidden>
+              <div class="settings__panel-head">
+                <a
+                  class="settings__back"
+                  href="/settings.html"
+                  data-i18n-attr="aria-label:settings.back"
+                  aria-label="Back to settings"
+                >
+                  <svg class="icon" aria-hidden="true">
+                    <use href="/assets/icons.svg#arrow_back"></use>
+                  </svg>
+                </a>
+                <div>
+                  <h2 class="settings__panel-title" data-i18n="parentReport.menu">
+                    Weekly parent report
+                  </h2>
+                  <p class="settings__panel-lead" data-i18n="parentReport.lead">
+                    One email a week about your tests and topics.
+                  </p>
+                </div>
+              </div>
+              <div id="parent-report" class="settings__cards"></div>
+            </div>
             <div id="settings-appearance" class="settings__panel" data-section="appearance" hidden>
               <div class="settings__panel-head">
                 <a
@@ -545,6 +580,29 @@
                     <label class="settings-choice__option">
                       <input type="radio" name="theme" value="dark" />
                       <span data-i18n="settings.themeDark">Dark</span>
+                    </label>
+                  </div>
+                </section>
+                <section class="card" aria-labelledby="text-size-title">
+                  <h3
+                    id="text-size-title"
+                    class="settings__card-title"
+                    data-i18n="settings.textSizeTitle"
+                  >
+                    Text size
+                  </h3>
+                  <div class="settings-choice" role="radiogroup" aria-labelledby="text-size-title">
+                    <label class="settings-choice__option">
+                      <input type="radio" name="text-size" value="normal" />
+                      <span data-i18n="settings.textNormal">Normal</span>
+                    </label>
+                    <label class="settings-choice__option">
+                      <input type="radio" name="text-size" value="large" />
+                      <span data-i18n="settings.textLarge">Large</span>
+                    </label>
+                    <label class="settings-choice__option">
+                      <input type="radio" name="text-size" value="larger" />
+                      <span data-i18n="settings.textLarger">Largest</span>
                     </label>
                   </div>
                 </section>
@@ -603,6 +661,7 @@
                 </div>
               </div>
               <div class="settings__cards">
+                <div id="study-reminders"></div>
                 <section class="card" aria-labelledby="notif-title">
                   <h3
                     id="notif-title"

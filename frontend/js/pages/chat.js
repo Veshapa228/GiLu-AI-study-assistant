@@ -18,6 +18,7 @@ import { errorMessage } from '../utils/errors.js';
 import { renderMarkdown } from '../utils/markdown.js';
 import { confirmAction } from '../components/confirm-dialog.js';
 import { getPreference } from '../preferences.js';
+import { dateFormat } from '../utils/format.js';
 
 const newChatButton = document.getElementById('new-chat');
 const listLoading = document.getElementById('chat-list-loading');
@@ -270,9 +271,7 @@ function dateGroup(updatedAt) {
   if (days <= 1) return { key: 'yesterday', label: t('chat.group.yesterday') };
   if (days <= 7) return { key: 'week', label: t('chat.group.week') };
   if (days <= 30) return { key: 'month', label: t('chat.group.month') };
-  const label = new Intl.DateTimeFormat(getLanguage(), { month: 'long', year: 'numeric' }).format(
-    date,
-  );
+  const label = dateFormat(getLanguage(), { month: 'long', year: 'numeric' }).format(date);
   return { key: `m-${date.getFullYear()}-${date.getMonth()}`, label };
 }
 

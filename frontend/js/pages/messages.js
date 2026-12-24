@@ -25,6 +25,7 @@ import {
 import { getLanguage, t } from '../i18n/index.js';
 import { el, icon, setBusy } from '../utils/dom.js';
 import { errorMessage } from '../utils/errors.js';
+import { dateFormat } from '../utils/format.js';
 import { askText, confirmAction, showNotice } from '../components/confirm-dialog.js';
 
 const THREAD_POLL_MS = 3000;
@@ -49,11 +50,11 @@ function showError(message) {
 
 function timeLabel(iso) {
   const date = new Date(iso);
-  const locale = getLanguage() === 'ka' ? 'ka-GE' : 'en-GB';
+  const locale = getLanguage() === 'ka' ? 'ka' : 'en-GB';
   const sameDay = date.toDateString() === new Date().toDateString();
   return sameDay
-    ? date.toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit' })
-    : date.toLocaleDateString(locale, { day: 'numeric', month: 'short' });
+    ? dateFormat(locale, { hour: '2-digit', minute: '2-digit' }).format(date)
+    : dateFormat(locale, { day: 'numeric', month: 'short' }).format(date);
 }
 
 function preview(message, peer) {

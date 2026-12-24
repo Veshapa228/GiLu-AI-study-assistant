@@ -10,6 +10,7 @@ import { openChat } from '../components/chat-dock.js';
 import { getLanguage, t } from '../i18n/index.js';
 import { el, icon, setBusy } from '../utils/dom.js';
 import { errorMessage } from '../utils/errors.js';
+import { dateFormat } from '../utils/format.js';
 
 const root = document.getElementById('profile-root');
 const errorEl = document.getElementById('profile-error');
@@ -30,7 +31,7 @@ function showError(message) {
 }
 
 function formatMonth(value) {
-  return new Intl.DateTimeFormat(getLanguage() === 'ka' ? 'ka-GE' : 'en-GB', {
+  return dateFormat(getLanguage() === 'ka' ? 'ka' : 'en-GB', {
     month: 'long',
     year: 'numeric',
   }).format(new Date(value));

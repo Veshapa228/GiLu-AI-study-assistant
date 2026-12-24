@@ -58,6 +58,9 @@ services:
     command: ["watchfiles", "--filter", "python", "python -m app.worker", "backend"]
     environment:
       APP_ENV: development
+      # The worker sends reminder and parent report emails.
+      SMTP_HOST: mailpit
+      SMTP_PORT: "1025"
       WATCHFILES_FORCE_POLLING: "true"
     volumes:
       - uploads:/app/data/uploads

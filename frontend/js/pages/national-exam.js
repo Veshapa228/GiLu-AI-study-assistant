@@ -12,9 +12,11 @@ import {
   submitNationalAttempt,
 } from '../api/national-exams.js';
 import { mountAppShell } from '../components/app-shell.js';
+import { birdScene } from '../components/bird.js';
 import { confirmAction } from '../components/confirm-dialog.js';
-import { scoreClass } from '../components/national-exams.js';
 import { attemptHref, attemptTitle } from '../components/national-labels.js';
+import { attemptTopics, weakTopicList } from '../components/weak-topics.js';
+import { answerPaper, lostPoints, points, verdict } from '../components/paper.js';
 import { getLanguage, t } from '../i18n/index.js';
 import { el, emptyState, icon, setBusy } from '../utils/dom.js';
 import { errorMessage } from '../utils/errors.js';
@@ -30,6 +32,7 @@ let submitting = false;
 let mistakesOnly = false;
 
 const storageKey = () => `gilu.national.${attempt.id}`;
+const placeKey = () => `${storageKey()}.place`;
 
 function loadAnswers() {
   try {
@@ -45,6 +48,15 @@ function saveAnswers() {
     localStorage.setItem(storageKey(), JSON.stringify(answers));
   } catch {
     // Storage full or blocked: the answers stay on the page.
+  }
+}
+
+function forgetAnswers() {
+  try {
+    localStorage.removeItem(storageKey());
+    localStorage.removeItem(placeKey());
+  } catch {
+    // Storage blocked: nothing was saved.
   }
 }
 
@@ -65,18 +77,19 @@ function photosOf(number) {
   return (attempt.photos ?? []).filter((photo) => photo.number === number);
 }
 
+function isAnswered(question) {
+  return Boolean((answers[question.number] ?? '').trim() || photosOf(question.number).length);
+}
+
 function answeredCount() {
-  return attempt.questions.filter(
-    (q) => (answers[q.number] ?? '').trim() || photosOf(q.number).length,
-  ).length;
+  return attempt.questions.filter(isAnswered).length;
 }
 
 function kindTag() {
-  const real = attempt.kind === 'official';
-  return el('span', { className: `ne-tag${real ? '' : ' ne-tag--similar'}` }, [
-    icon(real ? 'verified_user' : 'auto_awesome', 'icon--sm'),
-    el('span', { text: t(real ? 'national.kindReal' : 'national.kindSimilar') }),
-  ]);
+  return el('span', {
+    className: 'ne-tag',
+    text: t(attempt.kind === 'official' ? 'national.kindReal' : 'national.kindSimilar'),
+  });
 }
 
 // ---- Taking the test --------------------------------------------------------------------------
@@ -89,34 +102,49 @@ function choiceButtons(question, { withText = false } = {}) {
       'aria-label': t('national.taskLabel', { number: question.number }),
     },
   });
+  // Like any radio group: one stop for Tab, arrow keys move and choose.
   const draw = () => {
-    group.replaceChildren(
-      ...question.options.map((letter, index) => {
-        const selected = answers[question.number] === letter;
-        return el(
-          'button',
-          {
-            className: `ne-choice${selected ? ' is-selected' : ''}`,
-            attrs: { type: 'button', role: 'radio', 'aria-checked': String(selected) },
-            on: {
-              click: () => {
-                answers[question.number] = selected ? '' : letter;
-                saveAnswers();
-                draw();
-                updateProgress();
-              },
-            },
-          },
-          [
-            el('span', { className: 'ne-choice__letter', text: letter }),
-            withText && question.choices
-              ? el('span', { className: 'ne-choice__text', text: question.choices[index] })
-              : null,
-          ],
-        );
-      }),
-    );
+    const chosen = question.options.indexOf(answers[question.number]);
+    buttons.forEach((button, index) => {
+      button.classList.toggle('is-selected', index === chosen);
+      button.setAttribute('aria-checked', String(index === chosen));
+      button.tabIndex = index === Math.max(0, chosen) ? 0 : -1;
+    });
   };
+  const choose = (letter) => {
+    answers[question.number] = letter;
+    saveAnswers();
+    draw();
+    updateProgress();
+  };
+  const buttons = question.options.map((letter, index) =>
+    el(
+      'button',
+      {
+        className: 'ne-choice',
+        attrs: { type: 'button', role: 'radio' },
+        on: {
+          // A second press takes the answer back.
+          click: () => choose(answers[question.number] === letter ? '' : letter),
+          keydown: (event) => {
+            const step = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 }[event.key];
+            if (!step) return;
+            event.preventDefault();
+            const next = (index + step + buttons.length) % buttons.length;
+            choose(question.options[next]);
+            buttons[next].focus();
+          },
+        },
+      },
+      [
+        el('span', { className: 'ne-choice__letter', text: letter }),
+        withText && question.choices
+          ? el('span', { className: 'ne-choice__text', text: question.choices[index] })
+          : null,
+      ],
+    ),
+  );
+  group.append(...buttons);
   draw();
   return group;
 }
@@ -296,61 +324,247 @@ function officialSheet() {
   ]);
 }
 
-function generatedSheet() {
-  return el(
-    'section',
-    { className: 'ne-sheet ne-sheet--questions', attrs: { 'aria-label': t('national.sheet') } },
-    [
+// ---- Practice tests: one task at a time -------------------------------------------------------
+
+// Where the student is: the task shown (the number after the last one is the final check), the
+// tasks marked "come back to this" and the ones already opened.
+let place = { current: 0, flags: [], seen: [] };
+let mapEl = null;
+let stepEl = null;
+
+function loadPlace() {
+  const empty = { current: 0, flags: [], seen: [] };
+  try {
+    const saved = JSON.parse(localStorage.getItem(placeKey()) ?? 'null');
+    if (!saved || !Array.isArray(saved.flags) || !Array.isArray(saved.seen)) return empty;
+    const current = Math.min(Math.max(0, Number(saved.current) || 0), attempt.questions.length);
+    return { current, flags: saved.flags, seen: saved.seen };
+  } catch {
+    return empty;
+  }
+}
+
+function savePlace() {
+  try {
+    localStorage.setItem(placeKey(), JSON.stringify(place));
+  } catch {
+    // Storage full or blocked: the place is kept until the page closes.
+  }
+}
+
+function goTo(index) {
+  place.current = index;
+  savePlace();
+  drawStep();
+  window.scrollTo({ top: 0, behavior: 'instant' });
+  // Screen readers continue from the new task.
+  stepEl.querySelector('h2').focus({ preventScroll: true });
+}
+
+function taskState(question, index) {
+  if (place.flags.includes(question.number)) return 'flagged';
+  if (isAnswered(question)) return 'answered';
+  return place.seen.includes(question.number) && index !== place.current ? 'skipped' : 'new';
+}
+
+const STATE_ICONS = { answered: 'check', flagged: 'flag', skipped: 'remove' };
+
+function drawMap() {
+  if (!mapEl) return;
+  const states = attempt.questions.map(taskState);
+  const cells = attempt.questions.map((question, index) => {
+    const state = states[index];
+    const label = `${t('national.taskLabel', { number: question.number })}. ${t(`national.state.${state}`)}`;
+    return el('li', {}, [
       el(
-        'ol',
-        { className: 'ne-questions' },
-        attempt.questions.map((q) => {
-          const head = el('div', { className: 'ne-question__head' }, [
-            el('span', { className: 'ne-row__number', text: q.number }),
-            el('span', { className: 'ne-question__points', text: pointsLabel(q.points) }),
-          ]);
-          if (q.kind === 'choice') {
-            return el('li', { className: 'ne-question' }, [
-              head,
-              el('p', { className: 'ne-question__text', text: q.text }),
-              choiceButtons(q, { withText: true }),
-            ]);
-          }
-          const { id, field, photos } = openAnswer(q);
-          return el('li', { className: 'ne-question' }, [
-            head,
-            el('label', { className: 'ne-question__text', attrs: { for: id }, text: q.text }),
-            field,
-            photos,
-          ]);
-        }),
+        'button',
+        {
+          className: `ne-map__cell is-${state}`,
+          attrs: {
+            type: 'button',
+            'aria-label': label,
+            ...(index === place.current ? { 'aria-current': 'step' } : {}),
+          },
+          on: { click: () => goTo(index) },
+        },
+        [
+          el('span', { text: question.number }),
+          STATE_ICONS[state] ? icon(STATE_ICONS[state], 'icon--sm') : null,
+        ],
       ),
-    ],
+    ]);
+  });
+  const legend = ['answered', 'skipped', 'flagged'].filter((state) => states.includes(state));
+  mapEl.replaceChildren(
+    el('h2', { className: 'ne-map__title', text: t('national.allTasks') }),
+    el('p', {
+      className: 'ne-map__count',
+      text: t('national.answered', { done: answeredCount(), total: attempt.questions.length }),
+    }),
+    el('ol', { className: 'ne-map__grid' }, cells),
+    el(
+      'ul',
+      { className: 'ne-map__legend', attrs: { 'aria-hidden': 'true' } },
+      legend.map((state) =>
+        el('li', {}, [
+          icon(STATE_ICONS[state], 'icon--sm'),
+          el('span', { text: t(`national.state.${state}`) }),
+        ]),
+      ),
+    ),
   );
 }
 
-// Google's document viewer shows the PDF from naec.ge as page images, which works on phones
-// (their browsers cannot show a PDF inside a page). The file still comes from naec.ge itself.
-const VIEWER_WAIT_MS = 5000;
-const VIEWER_RETRIES = 4;
-
-function viewerUrl(url) {
-  return `https://docs.google.com/viewer?embedded=true&url=${encodeURIComponent(url)}`;
+function flagButton(question) {
+  const button = el('button', { className: 'ne-flag', attrs: { type: 'button' } }, [
+    icon('flag', 'icon--sm'),
+    el('span', { text: t('national.flag') }),
+  ]);
+  const draw = () =>
+    button.setAttribute('aria-pressed', String(place.flags.includes(question.number)));
+  button.addEventListener('click', () => {
+    place.flags = place.flags.includes(question.number)
+      ? place.flags.filter((number) => number !== question.number)
+      : [...place.flags, question.number];
+    savePlace();
+    draw();
+    drawMap();
+  });
+  draw();
+  return button;
 }
 
+function stepButton(key, className, onClick) {
+  return el('button', {
+    className: `button ${className}`,
+    attrs: { type: 'button' },
+    text: t(key),
+    on: { click: onClick },
+  });
+}
+
+function taskStep(question, index) {
+  const total = attempt.questions.length;
+  const parts = [];
+  if (question.kind === 'choice') {
+    parts.push(
+      el('p', { className: 'ne-step__text', text: question.text }),
+      choiceButtons(question, { withText: true }),
+    );
+  } else {
+    const { id, field, photos } = openAnswer(question);
+    parts.push(
+      el('label', { className: 'ne-step__text', attrs: { for: id }, text: question.text }),
+      field,
+      photos,
+    );
+  }
+  return [
+    el('div', { className: 'ne-step__head' }, [
+      el('h2', {
+        attrs: { tabindex: '-1' },
+        text: t('national.stepOf', { number: question.number, total }),
+      }),
+      el('span', { className: 'ne-step__points', text: pointsLabel(question.points) }),
+    ]),
+    ...parts,
+    flagButton(question),
+    el('div', { className: 'ne-step__nav' }, [
+      index
+        ? stepButton('national.stepBack', 'button--secondary', () => goTo(index - 1))
+        : el('span'),
+      stepButton(
+        index === total - 1 ? 'national.stepReview' : 'national.stepNext',
+        'button--primary',
+        () => goTo(index + 1),
+      ),
+    ]),
+  ];
+}
+
+/** The last step: what is still open, then one button to hand the test in. */
+function reviewStep() {
+  const indexed = attempt.questions.map((question, index) => ({ question, index }));
+  const missing = indexed.filter(({ question }) => !isAnswered(question));
+  const flagged = indexed.filter(({ question }) => place.flags.includes(question.number));
+  const jump = (list) =>
+    el(
+      'ul',
+      { className: 'ne-jump' },
+      list.map(({ question, index }) =>
+        el('li', {}, [
+          el('button', {
+            attrs: {
+              type: 'button',
+              'aria-label': t('national.reviewOpen', { number: question.number }),
+            },
+            text: question.number,
+            on: { click: () => goTo(index) },
+          }),
+        ]),
+      ),
+    );
+  const handIn = stepButton('national.submit', 'button--primary', () =>
+    submit({ button: handIn, confirmed: true }),
+  );
+  return [
+    el('div', { className: 'ne-step__head' }, [
+      el('h2', { attrs: { tabindex: '-1' }, text: t('national.reviewTitle') }),
+    ]),
+    el('p', {
+      text: missing.length
+        ? t('national.reviewMissing', { count: missing.length })
+        : t('national.reviewAll'),
+    }),
+    missing.length ? jump(missing) : null,
+    flagged.length
+      ? el('p', { text: t('national.reviewFlagged', { count: flagged.length }) })
+      : null,
+    flagged.length ? jump(flagged) : null,
+    el('p', { className: 'text-muted', text: t('national.submitConfirm') }),
+    el('div', { className: 'ne-step__nav' }, [
+      stepButton('national.stepBack', 'button--secondary', () =>
+        goTo(missing[0]?.index ?? attempt.questions.length - 1),
+      ),
+      handIn,
+    ]),
+  ];
+}
+
+function drawStep() {
+  const question = attempt.questions[place.current];
+  if (question && !place.seen.includes(question.number)) {
+    place.seen = [...place.seen, question.number];
+    savePlace();
+  }
+  const parts = question ? taskStep(question, place.current) : reviewStep();
+  stepEl.replaceChildren(...parts.filter(Boolean));
+  drawMap();
+}
+
+function generatedSheet() {
+  place = loadPlace();
+  stepEl = el('section', { className: 'ne-step' });
+  mapEl = el('nav', { className: 'ne-map', attrs: { 'aria-label': t('national.allTasks') } });
+  drawStep();
+  return el('div', { className: 'ne-steps' }, [stepEl, mapEl]);
+}
+
+// Computers show naec.ge's own PDF inside the page. Phone browsers cannot, so there the test
+// opens on naec.ge in a new tab and the student comes back to write the answers.
 function paperPanel() {
+  const native =
+    navigator.pdfViewerEnabled !== false && window.matchMedia('(min-width: 900px)').matches;
   const openLink = el(
     'a',
     {
-      className: 'button button--secondary button--sm ne-paper__open-link',
-      attrs: {
-        href: attempt.test_url,
-        target: '_blank',
-        rel: 'noopener noreferrer',
-        title: t('national.openTest'),
-      },
+      className: `button ${native ? 'button--secondary button--sm' : 'button--primary'}`,
+      attrs: { href: attempt.test_url, target: '_blank', rel: 'noopener noreferrer' },
     },
-    [icon('open_in_new', 'icon--sm'), el('span', { text: t('national.openTest') })],
+    [
+      icon('open_in_new', 'icon--sm'),
+      el('span', { text: t(native ? 'national.openTest' : 'national.openOnNaec') }),
+    ],
   );
   const audio = attempt.audio_url
     ? el('div', { className: 'ne-audio' }, [
@@ -363,68 +577,6 @@ function paperPanel() {
         }),
       ])
     : null;
-  // Wide screens with a PDF viewer show naec.ge's file directly; phones get Google's viewer.
-  const native =
-    navigator.pdfViewerEnabled !== false && window.matchMedia('(min-width: 900px)').matches;
-  const src = native ? `${attempt.test_url}#view=FitH` : viewerUrl(attempt.test_url);
-  const frame = el('iframe', {
-    className: 'ne-paper__frame',
-    attrs: { src, title: t('national.test'), referrerpolicy: 'no-referrer' },
-  });
-  // When Google's viewer fails it can send the frame to the PDF itself, which a phone then
-  // downloads; the sandbox lets the viewer run but not start downloads (a retry follows).
-  if (!native) frame.setAttribute('sandbox', 'allow-scripts allow-same-origin allow-popups');
-  const reload = el(
-    'button',
-    {
-      className: 'icon-button icon-button--sm',
-      attrs: {
-        type: 'button',
-        'aria-label': t('national.reloadTest'),
-        title: t('national.reloadTest'),
-      },
-    },
-    [icon('refresh', 'icon--sm')],
-  );
-  let requestedAt = Date.now();
-  const load = () => {
-    frame.src = 'about:blank';
-    window.setTimeout(() => {
-      requestedAt = Date.now();
-      frame.src = src;
-    }, 50);
-  };
-  reload.addEventListener('click', load);
-  // Google's viewer sometimes answers with nothing, and the frame then never reports loading:
-  // try again a few times before leaving it to the reload button.
-  if (!native) {
-    let loaded = false;
-    let tries = 0;
-    frame.addEventListener('load', () => {
-      // A late load event of the blank page in between does not count.
-      if (frame.src !== 'about:blank' && Date.now() - requestedAt > 150) loaded = true;
-    });
-    const check = () => {
-      if (loaded || !frame.isConnected || tries >= VIEWER_RETRIES) return;
-      tries += 1;
-      load();
-      window.setTimeout(check, VIEWER_WAIT_MS);
-    };
-    window.setTimeout(check, VIEWER_WAIT_MS);
-  }
-  const expand = el(
-    'button',
-    {
-      className: 'icon-button icon-button--sm',
-      attrs: {
-        type: 'button',
-        'aria-label': t('national.fullScreen'),
-        title: t('national.fullScreen'),
-      },
-    },
-    [icon('open_in_full', 'icon--sm')],
-  );
-  expand.addEventListener('click', () => setFullScreen(true));
   return el(
     'section',
     { className: 'ne-paper', attrs: { 'aria-label': t('national.test') } },
@@ -434,42 +586,30 @@ function paperPanel() {
           icon('description', 'icon--sm'),
           el('span', { text: t('national.fromNaec') }),
         ]),
-        el(
-          'div',
-          { className: 'ne-paper__actions' },
-          native ? [openLink] : [reload, expand, openLink],
-        ),
+        native ? openLink : null,
       ]),
       audio,
-      frame,
-      native ? null : el('p', { className: 'ne-paper__hint', text: t('national.viewerHint') }),
+      native
+        ? el('iframe', {
+            className: 'ne-paper__frame',
+            attrs: {
+              src: `${attempt.test_url}#view=FitH`,
+              title: t('national.test'),
+              referrerpolicy: 'no-referrer',
+            },
+          })
+        : el('div', { className: 'ne-paper__open' }, [
+            el('p', { text: t('national.openOnNaecText') }),
+            openLink,
+          ]),
     ].filter(Boolean),
   );
 }
 
-// Phones: a dock at the bottom switches between the test and the answer sheet. In full
-// screen the test fills the screen and the dock also shows the time and a way back.
+// Phones: a dock at the bottom switches between the test and the answer sheet.
 let dockEl = null;
-let dockClockEl = null;
 let answersCountEls = [];
 let selectTab = null;
-
-function setFullScreen(on, { fromHistory = false } = {}) {
-  const now = document.body.classList.contains('ne-full');
-  if (on === now) return;
-  if (on) {
-    selectTab?.('test');
-    // The phone's back gesture leaves full screen instead of the page.
-    history.pushState({ neFull: true }, '');
-  } else if (!fromHistory && history.state?.neFull) {
-    history.back();
-    return;
-  }
-  document.body.classList.toggle('ne-full', on);
-  window.scrollTo({ top: 0 });
-}
-
-window.addEventListener('popstate', () => setFullScreen(false, { fromHistory: true }));
 
 function phoneDock(layout) {
   const make = (tab, iconName, label, extra = null) => {
@@ -511,32 +651,14 @@ function phoneDock(layout) {
     layout.querySelector('.ne-sheet')?.scrollTo({ top: 0 });
   };
   selectTab('test');
-  dockClockEl = deadline()
-    ? el('span', { className: 'ne-dock__clock', attrs: { 'aria-hidden': 'true' } }, [
-        icon('timer', 'icon--sm'),
-        el('span', { text: '' }),
-      ])
-    : null;
-  const exit = el(
-    'button',
-    {
-      className: 'ne-dock__exit',
-      attrs: {
-        type: 'button',
-        'aria-label': t('national.exitFullScreen'),
-        title: t('national.exitFullScreen'),
-      },
-    },
-    [icon('close_fullscreen', 'icon--sm')],
-  );
-  exit.addEventListener('click', () => setFullScreen(false));
-  return el('div', { className: 'ne-dock' }, [dockClockEl, tablist, exit].filter(Boolean));
+  return el('div', { className: 'ne-dock' }, [tablist]);
 }
 
 let progressEl = null;
 let clockEl = null;
 
 function updateProgress() {
+  drawMap();
   if (!progressEl) return;
   const total = attempt.questions.length;
   const done = answeredCount();
@@ -549,11 +671,9 @@ function tick() {
   const end = deadline();
   if (!end || !clockEl) return;
   const left = (end - Date.now()) / 1000;
-  for (const clock of [clockEl, dockClockEl].filter(Boolean)) {
-    clock.querySelector('span').textContent = formatClock(left);
-    clock.classList.toggle('is-warning', left <= WARN_SECONDS && left > 0);
-    clock.classList.toggle('is-over', left <= 0);
-  }
+  clockEl.querySelector('span').textContent = formatClock(left);
+  clockEl.classList.toggle('is-warning', left <= WARN_SECONDS && left > 0);
+  clockEl.classList.toggle('is-over', left <= 0);
   if (left <= 0) {
     clearInterval(timerId);
     timerId = null;
@@ -571,7 +691,9 @@ function renderTaking() {
     [icon('check', 'icon--sm'), el('span', { text: t('national.submit') })],
   );
   submitButton.addEventListener('click', () => void submit({ button: submitButton }));
-  progressEl = el('span', { className: 'ne-bar__progress' });
+  const official = attempt.kind === 'official';
+  mapEl = null;
+  progressEl = official ? el('span', { className: 'ne-bar__progress' }) : null;
   clockEl = deadline()
     ? el('span', { className: 'ne-bar__clock', attrs: { role: 'timer' } }, [
         icon('timer', 'icon--sm'),
@@ -592,9 +714,9 @@ function renderTaking() {
       el('div', { className: 'ne-bar__meta' }, [kindTag(), progressEl]),
     ]),
     clockEl,
-    submitButton,
+    // Practice tests are handed in from their last step.
+    official ? submitButton : null,
   ]);
-  const official = attempt.kind === 'official';
   const layout = el('div', { className: `ne-layout${official ? ' ne-layout--split' : ''}` }, [
     ...[official ? paperPanel() : null, official ? officialSheet() : generatedSheet()].filter(
       Boolean,
@@ -607,7 +729,6 @@ function renderTaking() {
   );
   // On the body: the page's fade-in transform would otherwise stop it staying in place.
   dockEl?.remove();
-  dockClockEl = null;
   answersCountEls = [];
   dockEl = official ? phoneDock(layout) : null;
   if (dockEl) document.body.append(dockEl);
@@ -619,18 +740,16 @@ function renderTaking() {
       tick();
       timerId = setInterval(tick, 1000);
     } else {
-      for (const clock of [clockEl, dockClockEl].filter(Boolean)) {
-        clock.querySelector('span').textContent = t('national.timeUp');
-        clock.classList.add('is-over');
-      }
+      clockEl.querySelector('span').textContent = t('national.timeUp');
+      clockEl.classList.add('is-over');
     }
   }
 }
 
-async function submit({ button = null, timeUp = false } = {}) {
+async function submit({ button = null, timeUp = false, confirmed = false } = {}) {
   if (submitting) return;
   const missing = attempt.questions.length - answeredCount();
-  if (!timeUp) {
+  if (!timeUp && !confirmed) {
     const message = missing
       ? t('national.submitMissing', { count: missing })
       : t('national.submitConfirm');
@@ -646,7 +765,7 @@ async function submit({ button = null, timeUp = false } = {}) {
   if (timerId) clearInterval(timerId);
   timerId = null;
   const grading = el('div', { className: 'ne-grading', attrs: { role: 'status' } }, [
-    el('span', { className: 'ne-grading__spinner', attrs: { 'aria-hidden': 'true' } }),
+    birdScene('marking'),
     el('strong', { text: t(timeUp ? 'national.timeUpGrading' : 'national.grading') }),
     el('span', { className: 'text-muted', text: t('national.gradingHint') }),
   ]);
@@ -656,11 +775,7 @@ async function submit({ button = null, timeUp = false } = {}) {
       Object.entries(answers).filter(([, value]) => String(value).trim()),
     );
     attempt = await submitNationalAttempt(attempt.id, clean, getLanguage());
-    try {
-      localStorage.removeItem(storageKey());
-    } catch {
-      // ignore
-    }
+    forgetAnswers();
     renderResults();
     window.scrollTo({ top: 0 });
   } catch (error) {
@@ -697,81 +812,38 @@ async function startAgain(button, kind) {
 }
 
 function resultRow(question, result) {
-  const given = attempt.answers?.[question.number] ?? '';
-  const full = result.earned >= result.points;
-  const none = result.earned <= 0;
-  const state = full ? 'right' : none ? 'wrong' : 'partial';
-  const iconName = full ? 'check_circle' : none ? 'error' : 'remove';
-  const isChoice = question.kind === 'choice';
-  const answerLine = isChoice
-    ? el('p', { className: 'ne-result-row__answers' }, [
-        el('span', {
-          text: t('national.yourAnswer', { answer: given || t('national.noAnswer') }),
-        }),
-        !full && result.correct_answer
-          ? el('span', {
-              className: 'ne-result-row__correct',
-              text: t('national.correctAnswer', { answer: result.correct_answer }),
-            })
-          : null,
-      ])
-    : el(
-        'details',
-        { className: 'ne-result-row__written' },
-        [
-          el('summary', { text: t('national.yourWrittenAnswer') }),
-          given || !photosOf(question.number).length
-            ? el('p', { text: given || t('national.noAnswer') })
-            : null,
-          photosOf(question.number).length
-            ? el(
-                'ul',
-                { className: 'ne-photos__list' },
-                photosOf(question.number).map((photo, index) =>
-                  el('li', { className: 'ne-photo' }, [
-                    el('a', { attrs: { href: photo.url, target: '_blank', rel: 'noopener' } }, [
-                      el('img', {
-                        attrs: {
-                          src: photo.url,
-                          alt: t('national.photoAlt', {
-                            number: question.number,
-                            index: index + 1,
-                          }),
-                          loading: 'lazy',
-                        },
-                      }),
-                    ]),
-                  ]),
-                ),
-              )
-            : null,
-        ].filter(Boolean),
-      );
-  return el('li', { className: `ne-result-row is-${state}` }, [
-    el('span', { className: 'ne-result-row__icon', attrs: { 'aria-hidden': 'true' } }, [
-      icon(iconName),
-    ]),
-    el('div', { className: 'ne-result-row__body' }, [
-      el('div', { className: 'ne-result-row__head' }, [
-        el('strong', { text: t('national.taskLabel', { number: question.number }) }),
-        el('span', {
-          className: 'ne-result-row__points',
-          text: t('national.earned', { earned: result.earned, points: result.points }),
-        }),
+  const id = `task-${question.number}`;
+  const head = [
+    el('h3', { text: t('national.taskLabel', { number: question.number }) }),
+    verdict(result),
+    el('span', {
+      className: 'ne-result__points',
+      text: t('national.earned', { earned: points(result.earned), points: points(result.points) }),
+    }),
+  ];
+  const paper = answerPaper({
+    question,
+    result,
+    answer: attempt.answers?.[question.number] ?? '',
+    photos: photosOf(question.number),
+  });
+  // Nothing to fix in a right answer: it stays one line until it is opened.
+  if (!lostPoints(result)) {
+    return el('li', { className: 'ne-result', attrs: { id, tabindex: '-1' } }, [
+      el('details', {}, [
+        el('summary', { className: 'ne-result__head' }, [...head, icon('expand_more')]),
+        paper,
       ]),
-      question.text ? el('p', { className: 'ne-result-row__question', text: question.text }) : null,
-      answerLine,
-      result.feedback
-        ? el('p', { className: 'ne-result-row__feedback', text: result.feedback })
-        : null,
-    ]),
+    ]);
+  }
+  return el('li', { className: 'ne-result', attrs: { id, tabindex: '-1' } }, [
+    el('div', { className: 'ne-result__head' }, head),
+    paper,
   ]);
 }
 
 function renderResults() {
   document.body.classList.remove('ne-focus');
-  setFullScreen(false);
-  document.body.classList.remove('ne-full');
   dockEl?.remove();
   dockEl = null;
   const value = attempt.percent ?? 0;
@@ -781,9 +853,11 @@ function renderResults() {
   const writtenResults = results.filter((r) => byNumber.get(r.number)?.kind !== 'choice');
   const sum = (list, key) => list.reduce((total, r) => total + r[key], 0);
 
+  const topics = attemptTopics(attempt);
+  const lostTotal = results.reduce((total, r) => total + lostPoints(r), 0);
+
   const similar = el('button', { className: 'button button--primary', attrs: { type: 'button' } }, [
-    icon('auto_awesome', 'icon--sm'),
-    el('span', { text: t('national.makeSimilar') }),
+    el('span', { text: t('national.trySimilar') }),
   ]);
   similar.addEventListener('click', () => void startAgain(similar, 'generated'));
   const retake = el(
@@ -831,26 +905,22 @@ function renderResults() {
       ]),
     ]),
     el('p', { className: 'form-error ne-error', attrs: { role: 'alert', hidden: '' } }),
-    el('section', { className: `ne-score ${scoreClass(value)}` }, [
-      el(
-        'div',
-        {
-          className: 'ne-score__ring',
-          style: { '--score': `${value}` },
-          attrs: { role: 'img', 'aria-label': t('national.percentLabel', { value }) },
-        },
-        [el('strong', { text: `${value}%` })],
-      ),
+    el('section', { className: 'ne-score' }, [
       el('div', { className: 'ne-score__body' }, [
         el('p', { className: 'ne-score__points' }, [
-          el('strong', { text: String(attempt.score) }),
+          el('strong', { text: points(sum(results, 'earned')) }),
           el('span', { text: ` / ${attempt.max_score} ${t('national.pointsShort')}` }),
         ]),
+        lostTotal
+          ? el('p', {
+              className: 'ne-score__lost',
+              text: t('national.lostTotal', { count: points(lostTotal) }),
+            })
+          : null,
         el('p', { className: 'ne-score__message', text: resultMessage(value) }),
         el('div', { className: 'ne-score__parts' }, [
           choiceResults.length
             ? el('span', {
-                className: 'ne-pill',
                 text: t('national.choiceScore', {
                   right: choiceResults.filter((r) => r.earned >= r.points).length,
                   total: choiceResults.length,
@@ -859,7 +929,6 @@ function renderResults() {
             : null,
           writtenResults.length
             ? el('span', {
-                className: 'ne-pill',
                 text: t('national.writtenScore', {
                   earned: sum(writtenResults, 'earned'),
                   points: sum(writtenResults, 'points'),
@@ -882,8 +951,15 @@ function renderResults() {
             : null,
         ]),
       ]),
+      results.length && !lostTotal ? birdScene('full') : null,
     ]),
-    el('section', { className: 'card ne-breakdown' }, [
+    topics.length
+      ? el('section', { className: 'line-section ne-topics' }, [
+          el('h2', { text: t('topics.testTitle') }),
+          ...weakTopicList(topics, { examFor: () => attempt.exam_id }),
+        ])
+      : '',
+    el('section', { className: 'ne-breakdown' }, [
       el('div', { className: 'ne-breakdown__head' }, [
         el('h2', { text: t('national.breakdown') }),
         filter,
@@ -891,6 +967,12 @@ function renderResults() {
       list,
     ]),
   );
+  // Today links straight to one task: /national-exam.html?attempt=…#task-12
+  if (window.location.hash.startsWith('#task-')) {
+    const task = document.getElementById(window.location.hash.slice(1));
+    task?.scrollIntoView({ block: 'center' });
+    task?.focus({ preventScroll: true });
+  }
 }
 
 // ---- Start ------------------------------------------------------------------------------------
@@ -915,7 +997,6 @@ try {
 } catch (error) {
   root.replaceChildren(
     emptyState({
-      iconName: 'school',
       title: t('national.notFound'),
       text: attemptId ? errorMessage(error) : '',
       action: el('a', { className: 'button button--primary', attrs: { href: BACK_HREF } }, [

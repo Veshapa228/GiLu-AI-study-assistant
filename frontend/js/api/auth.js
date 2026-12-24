@@ -58,6 +58,11 @@ export async function requireAuth() {
     return data.user;
   } catch (error) {
     if (error instanceof ApiError && error.status === 401) {
+      // Someone new opening the site sees what GiLu is; a link to a page inside asks to log in.
+      if (window.location.pathname === '/') {
+        window.location.replace('/welcome.html');
+        return new Promise(() => {});
+      }
       const next = encodeURIComponent(`${window.location.pathname}${window.location.search}`);
       window.location.assign(`/login.html?next=${next}`);
       return new Promise(() => {});

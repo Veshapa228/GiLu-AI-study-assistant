@@ -46,3 +46,20 @@ export function setThemePreference(choice) {
   writePreference(STORAGE_KEY, 'system');
   applyTheme(darkQuery.matches ? 'dark' : 'light');
 }
+
+// --- text size ------------------------------------------------------------------------------
+
+const TEXT_SIZE_KEY = 'ui-text-size';
+
+/** The saved text size: 'normal', 'large' or 'larger'. */
+export function getTextSize() {
+  const saved = readPreference(TEXT_SIZE_KEY);
+  return saved === 'large' || saved === 'larger' ? saved : 'normal';
+}
+
+/** Settings → Appearance: sizes are in rem, so the whole site follows the root size. */
+export function setTextSize(size) {
+  writePreference(TEXT_SIZE_KEY, size);
+  if (size === 'normal') delete document.documentElement.dataset.textSize;
+  else document.documentElement.dataset.textSize = size;
+}

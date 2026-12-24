@@ -247,7 +247,6 @@ function renderNotes(items, expandedId = null) {
   if (!items.length) {
     listEl.replaceChildren(
       emptyState({
-        iconName: 'description',
         title: t('notes.emptyTitle'),
         text: t('notes.empty'),
         action: el(

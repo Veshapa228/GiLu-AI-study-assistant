@@ -36,7 +36,7 @@ bodies call `renderMarkdown()` and append the fragment; user chat text stays pla
 ## Addendum (2026-12-09, step 2.6) — fonts and icons
 
 The UI design loads fonts and the Material Symbols icon font from Google's servers. Instead, the
-fonts (Noto Sans, Noto Sans Georgian, Source Code Pro; SIL Open Font License) are self-hosted in
+fonts (FiraGO, Kalam, Noto Sans, Noto Sans Georgian, Source Code Pro; SIL Open Font License) are self-hosted in
 `frontend/assets/fonts/`, and the icons we use are combined into one SVG sprite,
 `frontend/assets/icons.svg` (Material Symbols, Apache-2.0). Both are produced by scripts in
 `scripts/` so they can be regenerated reproducibly. Reasons: no visitor IP addresses are shared

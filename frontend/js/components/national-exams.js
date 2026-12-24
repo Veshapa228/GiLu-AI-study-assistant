@@ -1,6 +1,7 @@
-// The Georgian national exams section of Exam prep: pick a subject, a year and a test, then take
-// the real test (it opens from naec.ge beside GiLu's answer sheet) or a similar one the AI
-// writes. Both are graded in GiLu and kept apart from the student's subjects.
+// Choosing a national exam test, in two steps: pick a subject, then press Start. Start gives a
+// practice test the AI writes; other years and the official tests (they open from naec.ge beside
+// GiLu's answer sheet) are under "Choose another test". The open subject is in the address
+// (/exams.html?subject=math), so the browser's back button works.
 
 import { listNationalAttempts, listPastExams, startNationalExam } from '../api/national-exams.js';
 import { t } from '../i18n/index.js';
@@ -8,35 +9,15 @@ import { el, icon, setBusy } from '../utils/dom.js';
 import { errorMessage } from '../utils/errors.js';
 import { attemptHref, attemptTitle, subjectName, variantLabel } from './national-labels.js';
 
-const SVG_NS = 'http://www.w3.org/2000/svg';
+// The subjects GiLu puts first; the others stay one tap away.
+export const MAIN_SUBJECTS = ['georgian', 'math', 'english'];
 
-function svg(tag, attrs) {
-  const node = document.createElementNS(SVG_NS, tag);
-  for (const [name, value] of Object.entries(attrs)) node.setAttribute(name, value);
-  return node;
-}
+const RECENT_SHOWN = 3;
+// Tests for schools that teach in another language are offered in the list, never picked by Start.
+const TRANSLATED = ['az', 'hy'];
 
-/** GiLu's bird flying up from a graduation cap along a dashed trail. */
-function heroArt() {
-  const trail = svg('svg', {
-    class: 'national-art__trail',
-    viewBox: '0 0 200 140',
-    'aria-hidden': 'true',
-  });
-  trail.append(svg('path', { d: 'M 26 118 C 70 124, 92 70, 118 64' }));
-  return el('div', { className: 'national-art', attrs: { 'aria-hidden': 'true' } }, [
-    trail,
-    el('span', { className: 'national-art__cap' }, [icon('school', 'icon--sm')]),
-    el('img', {
-      className: 'national-art__bird',
-      attrs: { src: '/assets/logo-mark.png', alt: '', width: '96', height: '96' },
-    }),
-  ]);
-}
-
-function sectionTitle(text) {
-  return el('h3', { className: 'national__label', text });
-}
+const subjectFromUrl = () => new URLSearchParams(window.location.search).get('subject');
+const subjectHref = (key) => `/exams.html?subject=${encodeURIComponent(key)}`;
 
 /**
  * Draw the section into ``container`` and keep it translated.
@@ -45,10 +26,9 @@ function sectionTitle(text) {
 export function mountNationalExams(container) {
   let catalog = null;
   let attempts = [];
-  let subject = null;
-  let year = null;
+  let subject = subjectFromUrl();
   let starting = false;
-  const status = el('p', { className: 'text-body-sm text-muted', attrs: { role: 'status' } });
+  const status = el('p', { className: 'text-muted', attrs: { role: 'status' } });
   const startError = el('p', { className: 'form-error', attrs: { role: 'alert' } });
   startError.hidden = true;
 
@@ -56,50 +36,93 @@ export function mountNationalExams(container) {
     if (starting) return;
     starting = true;
     startError.hidden = true;
+    const before = button.textContent;
     setBusy(button, true);
-    const label = button.querySelector('span');
-    const before = label.textContent;
-    label.textContent = t(kind === 'official' ? 'national.preparing' : 'national.writing');
+    button.textContent = t(kind === 'official' ? 'national.preparing' : 'national.writing');
     try {
       const attempt = await startNationalExam(exam.id, kind);
       window.location.href = attemptHref(attempt);
     } catch (error) {
       startError.textContent = errorMessage(error);
       startError.hidden = false;
-      label.textContent = before;
+      button.textContent = before;
       setBusy(button, false);
       starting = false;
     }
   };
 
-  const yourTests = () => {
-    if (!attempts.length) return null;
-    return el('div', { className: 'national__mine' }, [
-      sectionTitle(t('national.yourTests')),
+  const startButton = (key, className, exam, kind, extra = {}) => {
+    const button = el('button', {
+      className: `button ${className}`,
+      attrs: { type: 'button', ...extra },
+      text: t(key),
+    });
+    button.addEventListener('click', () => void start(button, exam, kind));
+    return button;
+  };
+
+  const openSubject = (key) => {
+    subject = key;
+    startError.hidden = true;
+    render();
+    window.scrollTo({ top: 0, behavior: 'instant' });
+    container.querySelector('h1')?.focus({ preventScroll: true });
+  };
+
+  /** A link that works like one (new tab, copy) but changes step without reloading. */
+  const stepLink = (key, className, children) =>
+    el(
+      'a',
+      {
+        className,
+        attrs: { href: key ? subjectHref(key) : '/exams.html' },
+        on: {
+          click: (event) => {
+            if (event.metaKey || event.ctrlKey || event.shiftKey) return;
+            event.preventDefault();
+            window.history.pushState(null, '', event.currentTarget.href);
+            openSubject(key);
+          },
+        },
+      },
+      children,
+    );
+
+  const heading = (title, text) =>
+    el('div', { className: 'page-header' }, [
+      el('h1', { text: title, attrs: { id: 'national-title', tabindex: '-1' } }),
+      el('p', { className: 'text-muted', text }),
+    ]);
+
+  const more = (title, children) =>
+    el('details', { className: 'more' }, [
+      el('summary', {}, [el('span', { text: title }), icon('expand_more')]),
+      el('div', { className: 'more__body' }, children),
+    ]);
+
+  const yourTests = (list) => {
+    if (!list.length) return null;
+    return el('section', { className: 'line-section' }, [
+      el('h2', { text: t('national.yourTests') }),
       el(
         'ul',
-        { className: 'national__mine-list' },
-        attempts.slice(0, 8).map((attempt) =>
+        { className: 'line-list' },
+        list.map((attempt) =>
           el('li', {}, [
-            el('a', { className: 'national-attempt', attrs: { href: attemptHref(attempt) } }, [
-              el('span', { className: 'national-attempt__body' }, [
-                el('span', { className: 'national-attempt__title', text: attemptTitle(attempt) }),
+            el('a', { className: 'line-row', attrs: { href: attemptHref(attempt) } }, [
+              el('span', { className: 'line-row__main' }, [
+                el('span', { className: 'line-row__title', text: attemptTitle(attempt) }),
                 el('span', {
-                  className: 'national-attempt__meta',
+                  className: 'line-row__detail',
                   text: t(
                     attempt.kind === 'official' ? 'national.kindReal' : 'national.kindSimilar',
                   ),
                 }),
               ]),
-              attempt.status === 'graded'
-                ? el('span', {
-                    className: `national-attempt__score ${scoreClass(attempt.percent)}`,
-                    text: `${attempt.percent}%`,
-                  })
-                : el('span', {
-                    className: 'national-attempt__continue',
-                    text: t('national.continue'),
-                  }),
+              el('span', {
+                className: 'line-row__value',
+                text: attempt.status === 'graded' ? `${attempt.percent}%` : t('national.continue'),
+              }),
             ]),
           ]),
         ),
@@ -107,130 +130,117 @@ export function mountNationalExams(container) {
     ]);
   };
 
-  const subjectGrid = (items) =>
-    el(
-      'div',
-      { className: 'national__chips', attrs: { role: 'list' } },
-      catalog.subjects
-        .filter((key) => items.some((item) => item.subject === key))
-        .map((key) => {
-          const count = items.filter((item) => item.subject === key).length;
-          return el(
-            'button',
-            {
-              className: `national-chip${key === subject ? ' is-selected' : ''}`,
-              attrs: { type: 'button', role: 'listitem', 'aria-pressed': String(key === subject) },
-              on: {
-                click: () => {
-                  subject = subject === key ? null : key;
-                  render();
-                  if (subject) {
-                    container
-                      .querySelector('.national__tests-panel')
-                      ?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-                  }
-                },
-              },
-            },
-            [
-              el('span', { text: subjectName(key) }),
-              el('span', {
-                className: 'national-chip__count',
-                text: String(count),
-                attrs: { title: t('national.testCount', { count }) },
-              }),
-            ],
-          );
-        }),
-    );
+  // ---- Step 1: a subject -----------------------------------------------------------------------
 
-  const testsPanel = (items) => {
-    const years = [...new Set(items.map((item) => item.year))].sort((a, b) => b - a);
-    if (!years.includes(year)) year = years[0];
-    const exams = items.filter((item) => item.subject === subject && item.year === year);
-    return el('div', { className: 'national__tests-panel' }, [
-      el('div', { className: 'national__panel-head' }, [
-        el('h3', { className: 'national__panel-title', text: subjectName(subject) }),
-        el(
-          'div',
-          {
-            className: 'national__years',
-            attrs: { role: 'radiogroup', 'aria-label': t('national.year') },
-          },
-          years.map((value) =>
-            el(
-              'button',
-              {
-                className: `national__year${value === year ? ' is-active' : ''}`,
-                attrs: { type: 'button', role: 'radio', 'aria-checked': String(value === year) },
-                on: {
-                  click: () => {
-                    year = value;
-                    render();
-                  },
-                },
-              },
-              [String(value)],
-            ),
-          ),
-        ),
-      ]),
+  const subjectStep = () => {
+    const available = catalog.subjects.filter((key) =>
+      catalog.items.some((item) => item.subject === key),
+    );
+    const others = available.filter((key) => !MAIN_SUBJECTS.includes(key));
+    const mainLink = (key) => {
+      const last = attempts.find((item) => item.subject === key && item.status === 'graded');
+      return el('li', {}, [
+        stepLink(key, 'national-subject', [
+          el('span', { className: 'national-subject__name', text: subjectName(key) }),
+          el('span', {
+            className: 'national-subject__detail',
+            text: last ? t('national.lastResult', { percent: last.percent }) : t('home.notTaken'),
+          }),
+        ]),
+      ]);
+    };
+    return [
+      heading(t('national.title'), t('national.subtitle')),
       el(
         'ul',
-        { className: 'national__variants' },
+        { className: 'national__main' },
+        MAIN_SUBJECTS.filter((key) => available.includes(key)).map(mainLink),
+      ),
+      others.length
+        ? more(t('national.otherSubjects'), [
+            el(
+              'ul',
+              { className: 'national__chips' },
+              others.map((key) =>
+                el('li', {}, [stepLink(key, 'national-chip', [subjectName(key)])]),
+              ),
+            ),
+          ])
+        : null,
+      yourTests(attempts.slice(0, RECENT_SHOWN)),
+    ];
+  };
+
+  // ---- Step 2: start ---------------------------------------------------------------------------
+
+  /** The newest test this student has not taken yet, or simply the newest. */
+  const suggested = (exams) => {
+    const usual = exams.filter((exam) => !TRANSLATED.includes(exam.variant));
+    const pool = usual.length ? usual : exams;
+    return pool.find((exam) => !attempts.some((item) => item.exam_id === exam.id)) ?? pool[0];
+  };
+
+  const otherTests = (exams) =>
+    more(t('national.otherTests'), [
+      el('p', { className: 'text-muted', text: t('national.otherTestsHint') }),
+      el(
+        'ul',
+        { className: 'line-list' },
         exams.map((exam) => {
-          const real = el(
-            'button',
-            { className: 'button button--secondary', attrs: { type: 'button' } },
-            [icon('open_in_new', 'icon--sm'), el('span', { text: t('national.takeReal') })],
-          );
-          real.addEventListener('click', () => void start(real, exam, 'official'));
-          const similar = el(
-            'button',
-            { className: 'button button--primary', attrs: { type: 'button' } },
-            [el('span', { text: t('national.makeSimilar') })],
-          );
-          similar.addEventListener('click', () => void start(similar, exam, 'generated'));
-          return el('li', { className: 'national-variant' }, [
-            el('div', { className: 'national-variant__head' }, [
-              el('strong', { text: variantLabel(exam.variant) }),
+          const name = `${exam.year} · ${variantLabel(exam.variant)}`;
+          const action = (key, kind) =>
+            startButton(key, 'button--secondary', exam, kind, {
+              'aria-label': `${name}, ${t(key)}`,
+            });
+          return el('li', { className: 'line-row line-row--actions' }, [
+            el('span', { className: 'line-row__main' }, [
+              el('span', { className: 'line-row__title', text: name }),
               exam.has_audio
-                ? el('span', { className: 'national-variant__meta' }, [
-                    icon('headphones', 'icon--sm'),
-                    el('span', { text: t('national.audio') }),
-                  ])
+                ? el('span', { className: 'line-row__detail', text: t('national.audio') })
                 : null,
             ]),
-            el('div', { className: 'national-variant__actions' }, [similar, real]),
+            el('span', { className: 'line-row__buttons' }, [
+              action('national.practiceShort', 'generated'),
+              action('national.officialShort', 'official'),
+            ]),
           ]);
         }),
       ),
-      startError,
-      el('p', { className: 'national__hint', text: t('national.startHint') }),
     ]);
-  };
 
-  const stats = () => {
-    const graded = attempts.filter((attempt) => attempt.status === 'graded');
-    const open = attempts.length - graded.length;
-    if (!attempts.length) return null;
-    const average = graded.length
-      ? Math.round(graded.reduce((sum, attempt) => sum + attempt.percent, 0) / graded.length)
-      : null;
-    const stat = (value, label) =>
-      el('div', { className: 'national-stat' }, [
-        el('strong', { text: value }),
-        el('span', { text: label }),
-      ]);
-    return el(
-      'div',
-      { className: 'national__stats' },
-      [
-        stat(String(graded.length), t('national.statDone')),
-        average === null ? null : stat(`${average}%`, t('national.statAverage')),
-        open ? stat(String(open), t('national.statOpen')) : null,
-      ].filter(Boolean),
-    );
+  const startStep = () => {
+    const exams = catalog.items
+      .filter((item) => item.subject === subject)
+      .sort((a, b) => b.year - a.year);
+    const exam = suggested(exams);
+    const mine = attempts.filter((item) => item.subject === subject);
+    const open = mine.find((item) => item.status !== 'graded');
+    return [
+      stepLink(null, 'national__back', [
+        icon('arrow_back', 'icon--sm'),
+        el('span', { text: t('national.allSubjects') }),
+      ]),
+      heading(subjectName(subject), t('national.aboutTest', { year: exam.year })),
+      el('div', { className: 'national__start' }, [
+        open
+          ? el('a', {
+              className: 'button button--primary',
+              attrs: { href: attemptHref(open) },
+              text: t('national.continueTest'),
+            })
+          : null,
+        startButton(
+          open ? 'national.startNew' : 'national.makeSimilar',
+          open ? 'button--secondary' : 'button--primary',
+          exam,
+          'generated',
+        ),
+        el('p', { className: 'text-muted', text: t('national.startHint') }),
+      ]),
+      startError,
+      otherTests(exams),
+      yourTests(mine.slice(0, RECENT_SHOWN)),
+    ];
   };
 
   const render = () => {
@@ -238,42 +248,19 @@ export function mountNationalExams(container) {
       container.replaceChildren(status);
       return;
     }
-    const items = catalog.items;
-    const source = catalog.sources[0];
+    const known = catalog.items.some((item) => item.subject === subject);
+    // The student's own exam dates are only shown beside the subject list (paper.css).
+    container.dataset.step = known ? 'start' : 'subject';
     container.replaceChildren(
       ...[
-        el('div', { className: 'national__hero' }, [
-          el('div', { className: 'national__intro' }, [
-            el('p', {
-              className: 'national__eyebrow',
-              text: t('national.eyebrow', {
-                years: [...new Set(items.map((item) => item.year))].sort().join(' · '),
-                count: items.length,
-              }),
-            }),
-            el('h2', {
-              className: 'national__title',
-              text: t('national.title'),
-              attrs: { id: 'national-title' },
-            }),
-            el('p', { className: 'national__subtitle', text: t('national.subtitle') }),
-            stats(),
-          ]),
-          heroArt(),
-        ]),
-        yourTests(),
-        sectionTitle(t('national.stepSubject')),
-        subjectGrid(items),
-        subject ? testsPanel(items) : null,
+        ...(known ? startStep() : subjectStep()),
         el('p', { className: 'national__note' }, [
           el('span', { text: t('national.note') }),
           ' ',
-          source
-            ? el('a', {
-                text: t('national.sourceLink'),
-                attrs: { href: 'https://naec.ge', target: '_blank', rel: 'noopener noreferrer' },
-              })
-            : null,
+          el('a', {
+            text: t('national.sourceLink'),
+            attrs: { href: 'https://naec.ge', target: '_blank', rel: 'noopener noreferrer' },
+          }),
         ]),
       ].filter(Boolean),
     );
@@ -290,12 +277,9 @@ export function mountNationalExams(container) {
     .catch((error) => {
       status.textContent = errorMessage(error);
     });
+  window.addEventListener('popstate', () => {
+    subject = subjectFromUrl();
+    render();
+  });
   document.addEventListener('app:languagechange', render);
-}
-
-export function scoreClass(value) {
-  if (value === null || value === undefined) return '';
-  if (value >= 75) return 'is-good';
-  if (value >= 50) return 'is-ok';
-  return 'is-low';
 }

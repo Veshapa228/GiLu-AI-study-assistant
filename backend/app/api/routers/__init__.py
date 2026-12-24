@@ -18,10 +18,12 @@ from app.api.routers import (
     notes,
     notifications,
     oauth,
+    parent_report,
     profiles,
     progress,
     public,
     quizzes,
+    reminders,
     search,
     social,
     subjects,
@@ -49,4 +51,7 @@ api_router.include_router(messages.router)
 api_router.include_router(competitions.router)
 api_router.include_router(profiles.router)
 api_router.include_router(public.router)
+api_router.include_router(parent_report.router)
+api_router.include_router(parent_report.public_router)
+api_router.include_router(reminders.router)
 api_router.include_router(oauth.router)

@@ -39,7 +39,6 @@ async function load() {
   if (!data.items.length) {
     listEl.replaceChildren(
       emptyState({
-        iconName: 'quiz',
         title: t('quizzes.emptyTitle'),
         text: t('quizzes.empty'),
         action: el(

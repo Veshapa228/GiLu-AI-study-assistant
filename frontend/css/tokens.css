@@ -1,6 +1,7 @@
 /*
  * Design tokens — the single source of shared design values (colours, type, spacing, shape,
- * motion). "Fresh Mint" theme: emerald primary, amber for streaks, soft mint-grey surfaces.
+ * motion). "Exam paper" theme: quiet paper-white surfaces, one solid GiLu green, and a teacher's
+ * red pen (--color-mark) that is used only where points were lost.
  * Components use these variables only, never raw colour values, so themes work everywhere.
  */
 
@@ -14,7 +15,7 @@
   --color-primary-soft: #d1fae5;
   --color-on-primary-soft: #065f46;
   --color-secondary: #f59e0b;
-  --gradient-brand: linear-gradient(135deg, #047857, #065f46);
+  --gradient-brand: #047857;
   --color-on-gradient: #ffffff;
 
   /* Dashboard hero banner and its bright call to action */
@@ -29,11 +30,18 @@
   --color-on-cta-bright: #022c22;
 
   /* Teal: progress, mastery and positive learning indicators only */
-  --color-progress: #10b981;
+  --color-progress: #047857;
   --color-progress-container: #d1fae5;
   --color-on-progress-container: #065f46;
-  --color-chart-bar: #a7f3d0;
-  --color-chart-today: #10b981;
+  --color-chart-bar: #d3d8d4;
+  --color-chart-today: #047857;
+
+  /* The exam paper: squared notebook lines, ink for the student's answer, red pen for lost points */
+  --color-mark: #b92d28;
+  --color-paper: #ffffff;
+  --color-paper-line: #e1e8ed;
+  --color-paper-margin: #ecb9b6;
+  --color-ink: #243c78;
 
   /* Status */
   --color-success: #16a34a;
@@ -54,42 +62,44 @@
   --color-on-avatar: #92400e;
 
   /* Surfaces and text */
-  --color-background: #f4f7f5;
+  --color-background: #fafaf8;
   --color-surface: #ffffff;
-  --color-surface-low: #eef4f1;
-  --color-surface-container: #e3ebe7;
-  --color-surface-high: #c9d6d0;
-  --color-text: #0f1f1a;
-  --color-text-muted: #4f5d57;
-  --color-border: #e3e9e6;
-  --color-border-strong: #94a39c;
+  --color-surface-low: #f4f5f2;
+  --color-surface-container: #ebedea;
+  --color-surface-high: #d3d8d4;
+  --color-text: #1c211f;
+  --color-text-muted: #58615d;
+  --color-border: #e2e5e2;
+  --color-border-strong: #97a09b;
   --color-backdrop: rgb(15 31 26 / 40%);
   --color-focus: #047857;
 
-  /* Typography — Georgian glyphs come from Noto Sans Georgian via font fallback */
-  --font-sans: 'Noto Sans', 'Noto Sans Georgian', system-ui, sans-serif;
+  /* Typography. FiraGO draws Latin and Georgian as one family; Noto Sans fills in rare letters.
+     Sizes are in rem so the reader's own text size works. 14px is the smallest. */
+  --font-sans: 'FiraGO', 'Noto Sans', 'Noto Sans Georgian', system-ui, sans-serif;
+  --font-hand: 'Kalam', cursive;
   --font-mono: 'Source Code Pro', ui-monospace, monospace;
 
-  --text-display-size: 36px;
-  --text-display-line: 48px;
-  --text-headline-lg-size: 30px;
-  --text-headline-lg-line: 42px;
-  --text-headline-md-size: 20px;
-  --text-headline-md-line: 30px;
-  --text-title-md-size: 16px;
-  --text-title-md-line: 24px;
-  --text-body-lg-size: 16px;
-  --text-body-lg-line: 26px;
-  --text-body-md-size: 15px;
-  --text-body-md-line: 24px;
-  --text-body-sm-size: 13px;
-  --text-body-sm-line: 20px;
-  --text-label-lg-size: 14px;
-  --text-label-lg-line: 22px;
-  --text-label-md-size: 13px;
-  --text-label-md-line: 20px;
-  --text-label-sm-size: 12px;
-  --text-label-sm-line: 18px;
+  --text-display-size: 2.375rem;
+  --text-display-line: 3rem;
+  --text-headline-lg-size: 2rem;
+  --text-headline-lg-line: 2.625rem;
+  --text-headline-md-size: 1.3125rem;
+  --text-headline-md-line: 1.875rem;
+  --text-title-md-size: 1.125rem;
+  --text-title-md-line: 1.625rem;
+  --text-body-lg-size: 1.125rem;
+  --text-body-lg-line: 1.75rem;
+  --text-body-md-size: 1.0625rem;
+  --text-body-md-line: 1.625rem;
+  --text-body-sm-size: 0.9375rem;
+  --text-body-sm-line: 1.375rem;
+  --text-label-lg-size: 1rem;
+  --text-label-lg-line: 1.5rem;
+  --text-label-md-size: 0.9375rem;
+  --text-label-md-line: 1.375rem;
+  --text-label-sm-size: 0.875rem;
+  --text-label-sm-line: 1.25rem;
 
   /* Spacing — 8px grid with a 4px half step */
   --space-2xs: 2px;
@@ -102,31 +112,30 @@
 
   /* Shape */
   --radius-sm: 6px;
-  --radius: 10px;
-  --radius-md: 16px;
-  --radius-lg: 24px;
+  --radius: 8px;
+  --radius-md: 10px;
+  --radius-lg: 12px;
   --radius-full: 9999px;
   --shadow-sm: 0 1px 2px rgb(15 31 26 / 5%);
-  --shadow-md: 0 1px 2px rgb(15 31 26 / 4%), 0 16px 32px -12px rgb(15 31 26 / 14%);
+  --shadow-md: 0 1px 2px rgb(28 33 31 / 5%), 0 8px 24px rgb(28 33 31 / 6%);
   --shadow-overlay: 0 16px 40px rgb(15 31 26 / 16%);
-  --shadow-brand: 0 8px 22px -8px rgb(4 120 87 / 55%);
-  --color-page-glow: rgb(16 185 129 / 8%);
-  --color-page-glow-2: rgb(245 158 11 / 6%);
-  --color-topbar: rgb(255 255 255 / 85%);
+  --shadow-brand: none;
+  --color-topbar: var(--color-surface);
 
   /* Motion */
   --duration-state: 150ms;
-  --ease-state: ease-out;
+  --ease-state: cubic-bezier(0.22, 1, 0.36, 1);
   --duration-enter: 250ms;
-  --ease-enter: cubic-bezier(0.2, 0, 0, 1);
-  --duration-page: 450ms;
-  --ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+  --ease-enter: cubic-bezier(0.22, 1, 0.36, 1);
+  --duration-page: 300ms;
+  --ease-spring: cubic-bezier(0.22, 1, 0.36, 1);
 
   /* Layout */
   --sidebar-width: 256px;
   --rail-width: 80px;
   --topbar-height: 64px;
-  --topnav-height: 56px;
+  --topnav-height: 48px;
+  --subnav-height: 44px;
   --content-max-width: 1200px;
   --tap-target: 44px;
 }
@@ -147,7 +156,7 @@
   --color-progress: #34d399;
   --color-progress-container: #063b2e;
   --color-on-progress-container: #a7f3d0;
-  --color-chart-bar: #1f5a47;
+  --color-chart-bar: #363c3a;
   --color-chart-today: #34d399;
 
   --color-streak-surface: #241b08;
@@ -167,27 +176,36 @@
   --color-info-container: #0c4a6e;
   --color-on-info-container: #e0f2fe;
 
-  --color-background: #0a1311;
-  --color-surface: #111c19;
-  --color-surface-low: #172521;
-  --color-surface-container: #1c2c27;
-  --color-surface-high: #2a3d37;
-  --color-text: #e6f0ec;
-  --color-text-muted: #9db0a8;
-  --color-border: #23352f;
-  --color-border-strong: #4b635b;
+  --color-mark: #f0857d;
+  --color-paper: #1a1d1c;
+  --color-paper-line: #272c2a;
+  --color-paper-margin: #5a3431;
+  --color-ink: #b5c6f2;
+
+  --color-background: #131514;
+  --color-surface: #1a1d1c;
+  --color-surface-low: #202423;
+  --color-surface-container: #272c2a;
+  --color-surface-high: #363c3a;
+  --color-text: #eceeec;
+  --color-text-muted: #a3aaa7;
+  --color-border: #2b302e;
+  --color-border-strong: #59625e;
   --color-backdrop: rgb(2 10 8 / 70%);
   --color-focus: #34d399;
 
   --shadow-sm: 0 1px 2px rgb(0 0 0 / 40%);
   --shadow-md: 0 1px 2px rgb(0 0 0 / 30%), 0 10px 28px -10px rgb(0 0 0 / 60%);
   --shadow-overlay: 0 12px 32px rgb(0 0 0 / 50%);
-  /* Dark mode is deliberately flat: solid fills, no gradients, glows or coloured shadows */
-  --gradient-brand: #047857;
-  --shadow-brand: none;
-  --color-page-glow: transparent;
-  --color-page-glow-2: transparent;
-  --color-topbar: var(--color-surface);
+}
+
+/* Settings → Appearance → Text size (applied by js/boot.js) */
+[data-text-size='large'] {
+  font-size: 112.5%;
+}
+
+[data-text-size='larger'] {
+  font-size: 125%;
 }
 
 @media (prefers-reduced-motion: reduce) {

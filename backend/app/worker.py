@@ -18,12 +18,15 @@ from sqlalchemy.exc import SQLAlchemyError
 
 from app.ai.embeddings import create_embedding_client
 from app.application.notifications import NotificationService
+from app.application.parent_report import ParentReportMailer
 from app.application.processing import DocumentProcessor
+from app.application.reminders import ReminderMailer
 from app.application.retention import purge_expired_auth_rows
 from app.config.logging import configure_logging
 from app.config.settings import Settings, get_settings
 from app.data.db import Database
 from app.documents.storage import LocalFileStorage
+from app.email.sender import SmtpEmailSender
 
 logger = logging.getLogger(__name__)
 
@@ -42,10 +45,16 @@ def run_worker(settings: Settings, stop: threading.Event) -> None:
         LocalFileStorage(settings.uploads_root),
         create_embedding_client(settings),
     )
+    reminders = ReminderMailer(database.session_factory, settings, SmtpEmailSender(settings))
+    parent_reports = ParentReportMailer(
+        database.session_factory, settings, SmtpEmailSender(settings)
+    )
     idle_cycles = 0
     logger.info("Worker started (environment: %s)", settings.app_env)
     try:
         while not stop.is_set():
+            reminders.run_if_due(stop)  # also while documents keep the worker busy
+            parent_reports.run_if_due(stop)
             try:
                 processed = processor.process_next()
             except SQLAlchemyError as exc:

@@ -65,7 +65,10 @@ jobs:
         run: uv run playwright install --with-deps chromium
 
       - name: Dependency vulnerability audit (OSV)
-        run: uv run pip-audit
+        # CVE-2026-137940: dividing with Pillow's ImageMath can crash. Neither GiLu nor its
+        # libraries use ImageMath, and no fixed Pillow exists yet (checked 2026-12-24).
+        # Remove the exception once Pillow has a release with the fix.
+        run: uv run pip-audit --ignore-vuln CVE-2026-137940
 
       - name: Ruff lint
         run: uv run ruff check --output-format=github

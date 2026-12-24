@@ -1,6 +1,8 @@
 // Safe DOM construction helpers. Text is always set with textContent, never innerHTML,
 // so user-controlled or AI-generated content can never be interpreted as HTML.
 
+import { birdScene } from '../components/bird.js';
+
 const SVG_NS = 'http://www.w3.org/2000/svg';
 const ICON_SPRITE = '/assets/icons.svg';
 
@@ -64,19 +66,16 @@ export function setBusy(button, busy) {
 }
 
 /**
- * The standard empty state: an icon, a short title and hint, and an optional action.
+ * The standard empty state: the hummingbird, a short title and hint, and an optional action.
  * @param {object} options
- * @param {string} options.iconName - Symbol id in assets/icons.svg.
  * @param {string} options.title
  * @param {string} options.text
  * @param {HTMLElement|null} [options.action]
  * @returns {HTMLElement}
  */
-export function emptyState({ iconName, title, text, action = null }) {
+export function emptyState({ title, text, action = null }) {
   return el('div', { className: 'empty-state' }, [
-    el('span', { className: 'empty-state__icon', attrs: { 'aria-hidden': 'true' } }, [
-      icon(iconName, 'icon--lg'),
-    ]),
+    birdScene('empty'),
     el('div', { className: 'empty-state__copy' }, [
       el('h2', { text: title }),
       el('p', { className: 'text-body-sm text-muted', text }),
