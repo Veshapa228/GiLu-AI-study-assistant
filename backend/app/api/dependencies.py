@@ -12,6 +12,7 @@ from fastapi import Depends, Request
 from sqlalchemy.orm import Session
 
 from app.application.account import AccountService
+from app.application.activity import is_background_request
 from app.application.admin import AdminService, require_admin
 from app.application.auth import AuthenticatedSession, AuthService
 from app.application.documents import DocumentService
@@ -130,9 +131,12 @@ def get_optional_auth(
     settings: SettingsDep,
 ) -> AuthenticatedSession | None:
     raw = request.cookies.get(session_cookie_name(settings))
-    auth = auth_service.resolve_session(raw)
-    if session.dirty or session.deleted:
-        # Persist the idle-timeout slide, or the removal of an expired session.
+    auth = auth_service.resolve_session(
+        raw, background=is_background_request(request.method, request.url.path)
+    )
+    if session.dirty or session.deleted or (auth is not None and auth.new_visit):
+        # Persist the idle-timeout slide, the day's first visit, or the removal of an expired
+        # session, also when the endpoint itself commits nothing.
         session.commit()
     return auth
 

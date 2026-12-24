@@ -4,12 +4,12 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="color-scheme" content="light dark" />
-    <title>Dashboard — GiLu</title>
+    <title>Today — GiLu</title>
     <link rel="icon" href="/assets/favicon.png" type="image/png" />
     <link rel="apple-touch-icon" href="/assets/apple-touch-icon.png" />
     <link
       rel="preload"
-      href="/assets/fonts/noto-sans-latin.woff2"
+      href="/assets/fonts/firago-georgian-400.woff2"
       as="font"
       type="font/woff2"
       crossorigin
@@ -19,6 +19,7 @@
     <link rel="stylesheet" href="/css/base.css" />
     <link rel="stylesheet" href="/css/layout.css" />
     <link rel="stylesheet" href="/css/components.css" />
+    <link rel="stylesheet" href="/css/paper.css" />
     <script src="/js/boot.js"></script>
     <script type="module" src="/js/pages/home.js"></script>
   </head>
@@ -36,202 +37,28 @@
       <div class="app__column">
         <header id="app-topbar" class="topbar"></header>
 
-        <main id="main" class="page" tabindex="-1">
+        <main id="main" class="page page--today" tabindex="-1" aria-busy="true">
           <section class="page-header" aria-labelledby="page-title">
-            <h1 id="page-title" data-i18n="home.title">Your study progress</h1>
-            <p class="text-body-lg text-muted" data-i18n="home.subtitle">
-              Streaks, quiz scores, flashcards and a quick way back to what you last studied.
-            </p>
+            <h1 id="page-title" data-i18n="nav.dashboard">Today</h1>
+            <p id="page-subtitle" class="text-muted"></p>
           </section>
-
-          <section
-            class="quick-actions"
-            aria-label="Quick actions"
-            data-i18n-attr="aria-label:home.quickActions"
-          >
-            <button type="button" id="open-photo-study" class="quick-action quick-action--photo">
-              <span class="quick-action__icon" aria-hidden="true">
-                <svg class="icon" focusable="false">
-                  <use href="/assets/icons.svg#photo_camera"></use>
-                </svg>
-              </span>
-              <span class="quick-action__text">
-                <strong data-i18n="photoStudy.title">Study from photos</strong>
-                <span data-i18n="home.photoHint"
-                  >Snap a page, get notes, a quiz and flashcards</span
-                >
-              </span>
-            </button>
-            <a href="/exams.html" class="quick-action quick-action--exam">
-              <span class="quick-action__icon" aria-hidden="true">
-                <svg class="icon" focusable="false">
-                  <use href="/assets/icons.svg#school"></use>
-                </svg>
-              </span>
-              <span class="quick-action__text">
-                <strong data-i18n="exams.title">Exam prep</strong>
-                <span data-i18n="home.examHint">Countdown, timed mock exams and a daily plan</span>
-              </span>
-            </a>
-          </section>
-
-          <section
-            id="continue-card"
-            class="card continue-card"
-            aria-labelledby="continue-title"
-            hidden
-          >
-            <div class="continue-card__body">
-              <span class="continue-card__chip" data-i18n="progress.continueLabel">
-                Continue studying
-              </span>
-              <h2 id="continue-title" class="continue-card__title"></h2>
-              <p id="continue-action" class="continue-card__action"></p>
-              <div class="continue-card__buttons">
-                <a id="continue-link" class="button button--bright" href="#"></a>
-                <a class="button button--ghost" href="/chat.html" data-i18n="progress.askTutor"
-                  >Ask the AI tutor</a
-                >
-              </div>
+          <p id="today-error" class="form-error" role="alert" hidden></p>
+          <section id="today-focus" class="marked" aria-labelledby="page-title"></section>
+          <section id="today-topics" class="line-section" hidden></section>
+          <section id="today-subjects" class="line-section" hidden></section>
+          <div id="today-reminders"></div>
+          <details id="today-more" class="more" hidden>
+            <summary>
+              <span data-i18n="home.moreTitle">See all</span>
+              <svg class="icon" aria-hidden="true" focusable="false">
+                <use href="/assets/icons.svg#expand_more"></use>
+              </svg>
+            </summary>
+            <div class="more__body">
+              <section id="today-lost" class="line-section" hidden></section>
+              <section id="today-continue" class="line-section" hidden></section>
             </div>
-            <div class="continue-card__art" aria-hidden="true">
-              <span class="hero-card hero-card--amber"></span>
-              <span class="hero-card hero-card--mint"></span>
-              <span class="hero-card hero-card--front">
-                <svg class="icon"><use href="/assets/icons.svg#style"></use></svg>
-                <span class="hero-card__line"></span>
-                <span class="hero-card__line hero-card__line--short"></span>
-              </span>
-            </div>
-          </section>
-
-          <div id="progress-error" class="alert alert--error" role="alert" hidden></div>
-
-          <div class="stat-grid" id="progress-stats" aria-busy="true">
-            <div id="streak-card" class="stat-card stat-card--streak" data-tier="0">
-              <div class="streak-flame" aria-hidden="true">
-                <svg class="streak-flame__svg" viewBox="0 0 64 80" focusable="false">
-                  <defs>
-                    <linearGradient id="flame-outer" x1="0" y1="1" x2="0" y2="0">
-                      <stop offset="0" class="streak-flame__stop-base" />
-                      <stop offset="1" class="streak-flame__stop-tip" />
-                    </linearGradient>
-                    <linearGradient id="flame-inner" x1="0" y1="1" x2="0" y2="0">
-                      <stop offset="0" class="streak-flame__stop-core" />
-                      <stop offset="1" class="streak-flame__stop-mid" />
-                    </linearGradient>
-                  </defs>
-                  <g class="streak-flame__body">
-                    <path
-                      class="streak-flame__outer"
-                      fill="url(#flame-outer)"
-                      d="M32 4C36 18 50 26 50 46C50 62 42 74 32 76C22 74 14 62 14 46C14 36 20 30 24 22C25 30 28 34 31 35C29 24 30 14 32 4Z"
-                    />
-                    <path
-                      class="streak-flame__inner"
-                      fill="url(#flame-inner)"
-                      d="M32 34C35 42 42 47 42 57C42 66 37 72 32 72C27 72 22 66 22 57C22 51 25 47 28 43C28 49 30 52 32 52C31 46 31 40 32 34Z"
-                    />
-                    <ellipse class="streak-flame__core" cx="32" cy="64" rx="5" ry="6" />
-                  </g>
-                </svg>
-                <span class="streak-flame__ember"></span>
-                <span class="streak-flame__ember"></span>
-                <span class="streak-flame__ember"></span>
-              </div>
-              <div class="stat-card--streak__text">
-                <span class="stat-card__label" data-i18n="progress.streak">Study streak</span>
-                <span class="stat-card__value tabular-nums">
-                  <span id="stat-streak">—</span>
-                  <span id="stat-streak-unit" class="stat-card__unit"></span>
-                </span>
-                <span id="stat-streak-hint" class="stat-card__hint"></span>
-              </div>
-            </div>
-            <div class="stat-card">
-              <span class="stat-card__label" data-i18n="progress.flashcardsUnlearned"
-                >Cards not learned yet</span
-              >
-              <span id="stat-unlearned" class="stat-card__value tabular-nums">—</span>
-            </div>
-            <div class="stat-card">
-              <span class="stat-card__label" data-i18n="progress.flashcardsKnown"
-                >Flashcards known</span
-              >
-              <span id="stat-known" class="stat-card__value tabular-nums">—</span>
-            </div>
-          </div>
-
-          <section
-            id="national-progress"
-            class="card national-dash"
-            aria-labelledby="national-dash-title"
-          ></section>
-
-          <div class="grid grid--main-aside">
-            <section class="card" aria-labelledby="activity-title">
-              <div class="card__header">
-                <div>
-                  <h2 id="activity-title" data-i18n="progress.activityTitle">Last 7 days</h2>
-                  <p class="text-body-sm text-muted" data-i18n="progress.activityDescription">
-                    Study activity recorded from notes, quizzes and flashcards.
-                  </p>
-                </div>
-              </div>
-              <div id="activity-chart" class="activity-chart" aria-live="polite"></div>
-            </section>
-
-            <section class="card" aria-labelledby="flash-title">
-              <div class="card__header">
-                <div>
-                  <h2 id="flash-title" data-i18n="progress.flashcardsTitle">Flashcards</h2>
-                  <p class="text-body-sm text-muted" data-i18n="progress.flashcardsDescription">
-                    Learning vs known across your decks.
-                  </p>
-                </div>
-              </div>
-              <dl class="status-list" id="flash-breakdown">
-                <div class="status-list__row">
-                  <dt class="status-list__label" data-i18n="progress.total">Total</dt>
-                  <dd id="flash-total" class="tabular-nums">—</dd>
-                </div>
-                <div class="status-list__row">
-                  <dt class="status-list__label" data-i18n="progress.learning">Learning</dt>
-                  <dd id="flash-learning" class="tabular-nums">—</dd>
-                </div>
-                <div class="status-list__row">
-                  <dt class="status-list__label" data-i18n="progress.known">Known</dt>
-                  <dd id="flash-known" class="tabular-nums">—</dd>
-                </div>
-              </dl>
-            </section>
-          </div>
-
-          <div class="grid grid--main-aside">
-            <section class="card" aria-labelledby="scores-title">
-              <div class="card__header">
-                <div>
-                  <h2 id="scores-title" data-i18n="progress.scoresTitle">Recent quiz scores</h2>
-                  <p class="text-body-sm text-muted" data-i18n="progress.scoresDescription">
-                    Latest completed attempts, newest first.
-                  </p>
-                </div>
-              </div>
-              <div id="scores-list" class="stack"></div>
-            </section>
-
-            <section class="card" aria-labelledby="weak-title">
-              <div class="card__header">
-                <div>
-                  <h2 id="weak-title" data-i18n="progress.weakTitle">Weak topics</h2>
-                  <p class="text-body-sm text-muted" data-i18n="progress.weakDescription">
-                    Topics with the most incorrect quiz answers.
-                  </p>
-                </div>
-              </div>
-              <div id="weak-list" class="stack"></div>
-            </section>
-          </div>
+          </details>
         </main>
       </div>
     </div>

@@ -13,6 +13,12 @@ from app.data.models.competition import (
 )
 from app.data.models.conversation import Conversation, Message, MessageSource
 from app.data.models.document import Document, DocumentChunk, ProcessingJob, Subject
+from app.data.models.engagement import (
+    BlockedReportEmail,
+    ParentContact,
+    StudyReminder,
+    UserActivityDay,
+)
 from app.data.models.notification import Notification
 from app.data.models.oauth import OAuthClient, OAuthCode, OAuthGrant, OAuthToken
 from app.data.models.social import (
@@ -50,6 +56,7 @@ from app.data.models.user import (
 __all__ = [
     "AdminRoleChange",
     "Base",
+    "BlockedReportEmail",
     "Competition",
     "CompetitionAnswer",
     "CompetitionPlayer",
@@ -82,12 +89,15 @@ __all__ = [
     "QuizAnswer",
     "QuizAttempt",
     "QuizQuestion",
+    "ParentContact",
     "PendingOAuthSignup",
     "SecurityToken",
     "SharedItem",
     "StudyEvent",
+    "StudyReminder",
     "Subject",
     "User",
+    "UserActivityDay",
     "UserBlock",
     "UserSession",
 ]

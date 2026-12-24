@@ -19,6 +19,7 @@ from app.application.national_exams import (
     NationalExamService,
     file_url,
     find_past_exam,
+    focus_topic,
     percent,
     public_questions,
 )
@@ -71,6 +72,8 @@ class PastExamCatalogOut(BaseModel):
 
 class AttemptCreate(BaseModel):
     kind: Literal["official", "generated"] = "official"
+    # Generated tests only: practise one topic of the subject.
+    topic: str | None = Field(default=None, max_length=40)
 
 
 class AttemptSubmit(BaseModel):
@@ -87,6 +90,8 @@ class AttemptSummaryOut(BaseModel):
     subject: str
     variant: str
     kind: str
+    # Set when a practice test is about one topic only.
+    focus_topic: str | None
     status: str
     score: int | None
     max_score: int
@@ -124,12 +129,23 @@ class SubjectProgressOut(BaseModel):
     attempts: int
     best_percent: int
     last_percent: int
+    last_exam_id: str
+
+
+class NationalWeakTopicOut(BaseModel):
+    subject: str
+    # A key of the subject's topics; the web app has the names under national.topic.*
+    topic: str
+    lost: float
+    points: float
+    tasks: int
 
 
 class ProgressOut(BaseModel):
     graded: int
     average_percent: int | None
     subjects: list[SubjectProgressOut]
+    weak_topics: list[NationalWeakTopicOut]
     recent: list[AttemptSummaryOut]
     in_progress: list[AttemptSummaryOut]
 
@@ -142,6 +158,7 @@ def _summary(attempt: NationalExamAttempt) -> AttemptSummaryOut:
         subject=attempt.subject,
         variant=attempt.variant,
         kind=attempt.kind,
+        focus_topic=focus_topic(attempt),
         status=attempt.status,
         score=attempt.score,
         max_score=attempt.max_score,
@@ -161,7 +178,9 @@ def _photo_out(attempt: NationalExamAttempt, photo: dict[str, Any]) -> AnswerPho
     )
 
 
-def _attempt_out(attempt: NationalExamAttempt) -> AttemptOut:
+def _attempt_out(
+    attempt: NationalExamAttempt, results: list[dict[str, Any]] | None = None
+) -> AttemptOut:
     exam = find_past_exam(attempt.exam_id)
     official = attempt.kind == "official"
     graded = attempt.status == "graded"
@@ -170,7 +189,7 @@ def _attempt_out(attempt: NationalExamAttempt) -> AttemptOut:
         questions=public_questions(attempt),
         answers=attempt.answers,
         photos=[_photo_out(attempt, photo) for photo in attempt.photos or []],
-        results=attempt.results if graded else None,
+        results=(results or attempt.results) if graded else None,
         test_url=file_url(exam.test) if official else None,
         audio_url=file_url(exam.audio) if official and exam.audio else None,
         key_url=file_url(exam.key) if official and graded and exam.key else None,
@@ -213,7 +232,11 @@ def start_attempt(
     """Start the official test, or a similar one the AI writes in its style."""
     exam = find_past_exam(exam_id)
     attempt = _service(request, session, settings).start(
-        auth.user.id, exam_id, kind=body.kind, subject_name=_SUBJECT_NAMES[exam.subject]
+        auth.user.id,
+        exam_id,
+        kind=body.kind,
+        subject_name=_SUBJECT_NAMES[exam.subject],
+        topic=body.topic,
     )
     session.commit()
     return _attempt_out(attempt)
@@ -246,8 +269,15 @@ def progress(
                 attempts=s.attempts,
                 best_percent=s.best_percent,
                 last_percent=s.last_percent,
+                last_exam_id=s.last_exam_id,
             )
             for s in data.subjects
+        ],
+        weak_topics=[
+            NationalWeakTopicOut(
+                subject=w.subject, topic=w.topic, lost=w.lost, points=w.points, tasks=w.tasks
+            )
+            for w in data.weak_topics
         ],
         recent=[_summary(a) for a in data.recent],
         in_progress=[_summary(a) for a in data.in_progress],
@@ -262,7 +292,9 @@ def get_attempt(
     session: DbSessionDep,
     settings: SettingsDep,
 ) -> AttemptOut:
-    return _attempt_out(_service(request, session, settings).get(auth.user.id, attempt_id))
+    service = _service(request, session, settings)
+    attempt = service.get(auth.user.id, attempt_id)
+    return _attempt_out(attempt, service.results_with_topics(attempt))
 
 
 @router.post("/attempts/{attempt_id}/submit")

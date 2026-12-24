@@ -33,13 +33,20 @@ from app.ai.national_prompts import (
     build_generate_prompt,
     build_grade_prompt,
     build_sheet_prompt,
+    build_topics_prompt,
 )
 from app.application.usage_quotas import UsageQuotaService
 from app.config.settings import Settings
 from app.data.models.study import NationalExamAttempt, NationalExamPaper
 from app.data.models.usage import LlmUsage
 from app.domain.attachments import clean_attachment_name, detect_attachment
-from app.domain.exceptions import NotFoundError, ServiceUnavailableError, ValidationError
+from app.domain.exam_topics import TopicLoss, clean_topic, topic_keys, topic_losses
+from app.domain.exceptions import (
+    DomainError,
+    NotFoundError,
+    ServiceUnavailableError,
+    ValidationError,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -568,6 +575,8 @@ OPEN_ANSWER_MAX = 6000
 # Photos of handwritten work for written tasks.
 PHOTOS_PER_TASK = 3
 PHOTOS_PER_TEST = 15
+# Weak topics come from this many of the latest graded tests of each subject.
+WEAK_TOPIC_TESTS = 5
 # A similar test is shorter than the real one, so it fits in one sitting and one AI answer.
 GENERATED_TASKS = 15
 GENERATED_OPEN_MAX = 5
@@ -605,7 +614,7 @@ def _clean_number(value: Any) -> str:
     return " ".join(str(value).split())[:NUMBER_MAX]
 
 
-def validate_sheet(data: Any) -> dict[str, Any]:
+def validate_sheet(data: Any, subject: str) -> dict[str, Any]:
     """Keep the well-formed tasks of an AI answer sheet. Raises if none are left."""
     if not isinstance(data, dict) or not isinstance(data.get("questions"), list):
         raise ValueError("not a sheet")
@@ -620,6 +629,8 @@ def validate_sheet(data: Any) -> dict[str, Any]:
             continue
         seen.add(number)
         question: dict[str, Any] = {"number": number, "points": points, "kind": "open"}
+        if topic := clean_topic(subject, item.get("topic")):
+            question["topic"] = topic
         options = item.get("options")
         answer = str(item.get("answer", "")).strip()
         if item.get("kind") == "choice" and isinstance(options, list):
@@ -635,7 +646,7 @@ def validate_sheet(data: Any) -> dict[str, Any]:
     return {"duration_minutes": duration, "questions": questions}
 
 
-def validate_generated(data: Any) -> list[dict[str, Any]]:
+def validate_generated(data: Any, subject: str) -> list[dict[str, Any]]:
     """Keep the well-formed tasks of a generated test, numbered from 1."""
     items = data.get("questions") if isinstance(data, dict) else data
     if not isinstance(items, list):
@@ -679,6 +690,8 @@ def validate_generated(data: Any) -> list[dict[str, Any]]:
                     "rubric": str(item.get("rubric", "")).strip()[:2000],
                 }
             )
+        if topic := clean_topic(subject, item.get("topic")):
+            questions[-1]["topic"] = topic
     if not questions:
         raise ValueError("empty test")
     return questions
@@ -710,6 +723,7 @@ class SubjectProgress:
     attempts: int
     best_percent: int
     last_percent: int
+    last_exam_id: str
 
 
 @dataclass(frozen=True, slots=True)
@@ -717,8 +731,15 @@ class NationalProgress:
     graded: int
     average_percent: int | None
     subjects: list[SubjectProgress]
+    weak_topics: list[TopicLoss]
     recent: list[NationalExamAttempt]
     in_progress: list[NationalExamAttempt]
+
+
+def focus_topic(attempt: NationalExamAttempt) -> str | None:
+    """The topic of a practice test that is about one topic only."""
+    topics = {q.get("topic") for q in attempt.questions}
+    return topics.pop() if attempt.kind == "generated" and len(topics) == 1 else None
 
 
 def percent(attempt: NationalExamAttempt) -> int:
@@ -785,6 +806,7 @@ class NationalExamService:
         """The test read from naec.ge, with its answer sheet; read once and kept."""
         paper = self._session.get(NationalExamPaper, exam.id)
         if paper is not None:
+            self._add_topics(user_id, exam, paper)
             return paper
         max_bytes = self._settings.document_max_upload_bytes
         test_text = _pdf_text(_download(file_url(exam.test), max_bytes=max_bytes))
@@ -795,11 +817,11 @@ class NationalExamService:
             )
         data = self._ask(
             user_id,
-            build_sheet_prompt(test_text, key_text, exam.variant),
+            build_sheet_prompt(test_text, key_text, exam.variant, topic_keys(exam.subject)),
             max_tokens=self._settings.study_max_completion_tokens,
         )
         try:
-            sheet = validate_sheet(data)
+            sheet = validate_sheet(data, exam.subject)
         except ValueError as exc:
             raise ValidationError(
                 "GiLu could not prepare this test. Try again.",
@@ -819,14 +841,49 @@ class NationalExamService:
             return existing
         return paper
 
+    def _add_topics(self, user_id: uuid.UUID, exam: PastExam, paper: NationalExamPaper) -> None:
+        """Papers read before tasks had topics get them once. A failure only leaves them out."""
+        questions = paper.sheet["questions"]
+        if paper.sheet.get("topics_checked") or any("topic" in q for q in questions):
+            return
+        try:
+            data = self._ask(
+                user_id,
+                build_topics_prompt(
+                    numbers=[q["number"] for q in questions],
+                    topics=topic_keys(exam.subject),
+                    test_text=paper.test_text,
+                ),
+                max_tokens=self._settings.study_max_completion_tokens,
+            )
+        except DomainError:
+            logger.warning("Could not add topics to national exam %s", exam.id)
+            return
+        found = data if isinstance(data, dict) else {}
+        tagged = []
+        for question in questions:
+            topic = clean_topic(exam.subject, found.get(question["number"]))
+            tagged.append({**question, "topic": topic} if topic else question)
+        paper.sheet = {**paper.sheet, "questions": tagged, "topics_checked": True}
+
     # -- Attempts -------------------------------------------------------------------------------
 
     def start(
-        self, user_id: uuid.UUID, exam_id: str, *, kind: str, subject_name: str
+        self,
+        user_id: uuid.UUID,
+        exam_id: str,
+        *,
+        kind: str,
+        subject_name: str,
+        topic: str | None = None,
     ) -> NationalExamAttempt:
         if kind not in KINDS:
             raise ValidationError("Unknown test kind.", details={"field": "kind"})
         exam = find_past_exam(exam_id)
+        if topic is not None and (
+            kind != "generated" or topic == "listening" or clean_topic(exam.subject, topic) != topic
+        ):
+            raise ValidationError("Unknown topic.", details={"field": "topic"})
         if kind == "official":
             # Opening the same official test again carries on with the unfinished attempt (and
             # its saved answers) while its time lasts, instead of piling up copies.
@@ -846,16 +903,19 @@ class NationalExamService:
                     subject_name=subject_name,
                     choice_count=choices,
                     open_count=opens,
+                    topics=[topic] if topic else topic_keys(exam.subject),
                 ),
                 max_tokens=self._settings.study_max_completion_tokens,
             )
             try:
-                questions = validate_generated(data)
+                questions = validate_generated(data, exam.subject)
             except ValueError as exc:
                 raise ValidationError(
                     "GiLu could not write a similar test. Try again.",
                     details={"reason": "generation_failed"},
                 ) from exc
+            if topic:
+                questions = [{**q, "topic": topic} for q in questions]
             open_count = sum(1 for q in questions if q["kind"] == "open")
             time_limit = (len(questions) - open_count) * 2 + open_count * 8
         attempt = NationalExamAttempt(
@@ -1084,12 +1144,41 @@ class NationalExamService:
                 "feedback": str(item.get("feedback", "")).strip()[:1500],
             }
         ordered = [results[q["number"]] for q in attempt.questions]
+        topics = self._topics(attempt)
+        for result in ordered:
+            if topic := topics.get(result["number"]):
+                result["topic"] = topic
         attempt.answers = given
         attempt.results = ordered
         attempt.score = sum(int(r["earned"]) for r in ordered)
         attempt.status = "graded"
         attempt.submitted_at = datetime.now(UTC)
         return attempt
+
+    def _topics(self, attempt: NationalExamAttempt) -> dict[str, str]:
+        """The topic of each task; official tests taken before topics use the paper's."""
+        topics = {q["number"]: q["topic"] for q in attempt.questions if "topic" in q}
+        if not topics and attempt.kind == "official":
+            paper = self._session.get(NationalExamPaper, attempt.exam_id)
+            if paper is not None:
+                topics = {q["number"]: q["topic"] for q in paper.sheet["questions"] if "topic" in q}
+        return topics
+
+    def results_with_topics(self, attempt: NationalExamAttempt) -> list[dict[str, Any]]:
+        topics = self._topics(attempt)
+        return [
+            {**result, "topic": topics[result["number"]]} if result["number"] in topics else result
+            for result in attempt.results or []
+        ]
+
+    def weak_topics(self, attempts: list[NationalExamAttempt]) -> list[TopicLoss]:
+        """Where these graded tests lost points, the most first."""
+        return topic_losses(
+            (attempt.subject, result["topic"], result["points"], result["earned"])
+            for attempt in attempts
+            for result in self.results_with_topics(attempt)
+            if "topic" in result
+        )
 
     def progress(self, user_id: uuid.UUID) -> NationalProgress:
         attempts = self.list_attempts(user_id, limit=200)
@@ -1103,6 +1192,7 @@ class NationalExamService:
                 attempts=len(items),
                 best_percent=max(percent(a) for a in items),
                 last_percent=percent(items[0]),
+                last_exam_id=items[0].exam_id,
             )
             for subject, items in by_subject.items()
         ]
@@ -1113,6 +1203,10 @@ class NationalExamService:
             graded=len(graded),
             average_percent=average,
             subjects=subjects,
+            # Only the latest tests count, so a topic that has been learned drops off the list.
+            weak_topics=self.weak_topics(
+                [a for items in by_subject.values() for a in items[:WEAK_TOPIC_TESTS]]
+            ),
             recent=graded[:5],
             in_progress=[a for a in attempts if a.status == "in_progress"][:3],
         )

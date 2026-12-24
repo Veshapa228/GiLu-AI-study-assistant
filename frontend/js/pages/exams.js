@@ -15,13 +15,13 @@ import { mountAppShell } from '../components/app-shell.js';
 import { confirmAction } from '../components/confirm-dialog.js';
 import { mountNationalExams } from '../components/national-exams.js';
 import { getLanguage, t } from '../i18n/index.js';
-import { el, emptyState, icon, setBusy } from '../utils/dom.js';
+import { el, icon, setBusy } from '../utils/dom.js';
 import { errorMessage } from '../utils/errors.js';
 import { formatDate } from '../utils/format.js';
 
 const listEl = document.getElementById('exams-list');
 const detailEl = document.getElementById('exam-detail');
-const headerEl = document.getElementById('exams-header');
+const ownEl = document.getElementById('own-exams');
 const errorEl = document.getElementById('exams-error');
 const addButton = document.getElementById('add-exam');
 const nationalEl = document.getElementById('national-exams');
@@ -113,22 +113,7 @@ function examCard(exam) {
 async function loadList() {
   const data = await listExams();
   if (!data.items.length) {
-    listEl.replaceChildren(
-      emptyState({
-        iconName: 'school',
-        title: t('exams.emptyTitle'),
-        text: t('exams.emptyText'),
-        action: el(
-          'button',
-          {
-            className: 'button button--primary',
-            attrs: { type: 'button' },
-            on: { click: () => void examDialog.open() },
-          },
-          [icon('add', 'icon--sm'), el('span', { text: t('exams.add') })],
-        ),
-      }),
-    );
+    listEl.replaceChildren(el('p', { className: 'text-muted', text: t('exams.emptyText') }));
     return;
   }
   listEl.replaceChildren(...data.items.map(examCard));
@@ -400,8 +385,7 @@ async function openExam(examId, { push = false } = {}) {
     hero,
     el('div', { className: 'exam-detail__grid' }, [plan, mocks, progress, weak]),
   );
-  headerEl.hidden = true;
-  listEl.hidden = true;
+  ownEl.hidden = true;
   nationalEl.hidden = true;
   detailEl.hidden = false;
   window.scrollTo({ top: 0 });
@@ -411,8 +395,7 @@ function closeExam({ push = false } = {}) {
   openExamId = null;
   detailEl.hidden = true;
   detailEl.replaceChildren();
-  headerEl.hidden = false;
-  listEl.hidden = false;
+  ownEl.hidden = false;
   nationalEl.hidden = false;
   if (push) window.history.pushState(null, '', '/exams.html');
   void loadList().catch((error) => showError(errorMessage(error)));

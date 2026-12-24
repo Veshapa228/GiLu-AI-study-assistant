@@ -15,9 +15,15 @@ from app.email.sender import MemoryEmailSender
 pytestmark = [pytest.mark.e2e, pytest.mark.integration]
 
 
-def test_protected_home_redirects_to_login(page: Page, e2e_base_url: str) -> None:
+def test_signed_out_home_shows_the_landing_page(page: Page, e2e_base_url: str) -> None:
     page.goto(f"{e2e_base_url}/")
-    expect(page).to_have_url(re.compile(r"/login\.html"))
+    expect(page).to_have_url(re.compile(r"/welcome\.html"))
+    expect(page.locator('a[href="/register.html"]')).to_be_visible()
+
+
+def test_protected_page_redirects_to_login(page: Page, e2e_base_url: str) -> None:
+    page.goto(f"{e2e_base_url}/exams.html?subject=math")
+    expect(page).to_have_url(re.compile(r"/login\.html\?next="))
     expect(page.locator("#login-form")).to_be_visible()
 
 

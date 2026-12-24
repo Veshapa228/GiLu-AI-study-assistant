@@ -12,6 +12,7 @@
     <link rel="stylesheet" href="/css/base.css" />
     <link rel="stylesheet" href="/css/layout.css" />
     <link rel="stylesheet" href="/css/components.css" />
+    <link rel="stylesheet" href="/css/paper.css" />
     <script src="/js/boot.js"></script>
     <script type="module" src="/js/pages/exams.js"></script>
   </head>
@@ -26,27 +27,25 @@
       <div class="app__column">
         <header id="app-topbar" class="topbar"></header>
         <main id="main" class="page page--exams" tabindex="-1">
-          <section class="page-header page-header--row" id="exams-header">
-            <div>
-              <h1 data-i18n="exams.title">Exam prep</h1>
-              <p class="text-body-sm text-muted" data-i18n="exams.subtitle">
-                Count down to your exams, take timed mock exams and follow a plan for today.
-              </p>
-            </div>
-            <button type="button" id="add-exam" class="button button--primary">
-              <svg class="icon" aria-hidden="true" focusable="false">
-                <use href="/assets/icons.svg#add"></use>
-              </svg>
-              <span data-i18n="exams.add">Add exam</span>
-            </button>
-          </section>
           <p id="exams-error" class="form-error" role="alert" hidden></p>
-          <div id="exams-list" class="exam-grid"></div>
-          <section
-            id="national-exams"
-            class="card national"
-            aria-labelledby="national-title"
-          ></section>
+          <section id="national-exams" class="national" aria-labelledby="national-title"></section>
+          <section id="own-exams" class="own-exams" aria-labelledby="own-exams-title">
+            <div class="page-header page-header--row">
+              <div>
+                <h2 id="own-exams-title" data-i18n="exams.title">Your exam dates</h2>
+                <p class="text-body-sm text-muted" data-i18n="exams.subtitle">
+                  Count down to your exams, take timed mock exams and follow a plan for today
+                </p>
+              </div>
+              <button type="button" id="add-exam" class="button button--secondary">
+                <svg class="icon" aria-hidden="true" focusable="false">
+                  <use href="/assets/icons.svg#add"></use>
+                </svg>
+                <span data-i18n="exams.add">Add exam</span>
+              </button>
+            </div>
+            <div id="exams-list" class="exam-grid"></div>
+          </section>
           <section id="exam-detail" class="exam-detail" hidden></section>
         </main>
       </div>

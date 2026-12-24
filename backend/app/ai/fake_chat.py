@@ -16,6 +16,7 @@ from app.ai.national_prompts import (
     QUESTIONS_END,
     QUESTIONS_START,
     SHEET_MARKER,
+    TOPICS_MARKER,
 )
 from app.ai.study_prompts import (
     EXCERPT_END,
@@ -73,11 +74,13 @@ class FakeChatClient:
         from app.ai.prompts import TUTOR_MARKER
 
         if SHEET_MARKER in context:
-            answer = self._national_sheet()
+            answer = self._national_sheet(context)
         elif GRADE_MARKER in context:
             answer = self._national_grade(context)
         elif GENERATE_MARKER in context:
             answer = self._national_generate(context)
+        elif TOPICS_MARKER in context:
+            answer = self._national_topics(context)
         elif TUTOR_MARKER in context:
             answer = (
                 "Let's work it out together. What do you already know about this? "
@@ -116,7 +119,18 @@ class FakeChatClient:
         return answer, usage
 
     @staticmethod
-    def _national_sheet() -> str:
+    def _topic_list(context: str) -> list[str]:
+        found = re.search(r"one of: ([a-z_, ]+)", context)
+        return found.group(1).split(", ") if found else ["other"]
+
+    @staticmethod
+    def _national_topics(context: str) -> str:
+        numbers = json.loads(context.split("Tasks: ", 1)[1].split("\n", 1)[0])
+        topics = context.split("Topics: ", 1)[1].split("\n", 1)[0].split(", ")
+        return json.dumps({n: topics[i % len(topics)] for i, n in enumerate(numbers)})
+
+    @staticmethod
+    def _national_sheet(context: str) -> str:
         letters = ["ა", "ბ", "გ", "დ"]
         questions: list[dict[str, object]] = [
             {
@@ -132,6 +146,9 @@ class FakeChatClient:
             {"number": "7", "points": 3, "kind": "open"},
             {"number": "8", "points": 4, "kind": "open"},
         ]
+        topics = FakeChatClient._topic_list(context)
+        for index, question in enumerate(questions):
+            question["topic"] = topics[index % len(topics)]
         return json.dumps({"duration_minutes": 30, "questions": questions}, ensure_ascii=False)
 
     @staticmethod
@@ -185,6 +202,9 @@ class FakeChatClient:
             }
             for n in range(1, opens + 1)
         ]
+        topics = FakeChatClient._topic_list(context)
+        for index, question in enumerate(questions):
+            question["topic"] = topics[index % len(topics)]
         return json.dumps({"questions": questions}, ensure_ascii=False)
 
     def _rag_chat(self, context: str, user: str) -> str:

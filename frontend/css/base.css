@@ -14,16 +14,13 @@ html {
 body {
   margin: 0;
   min-height: 100vh;
-  background:
-    radial-gradient(60rem 30rem at 100% -10%, var(--color-page-glow), transparent 70%),
-    radial-gradient(50rem 28rem at -10% 110%, var(--color-page-glow-2), transparent 70%),
-    var(--color-background);
-  background-attachment: fixed;
+  background: var(--color-background);
   color: var(--color-text);
   font-family: var(--font-sans);
   font-size: var(--text-body-md-size);
   line-height: var(--text-body-md-line);
   -webkit-font-smoothing: antialiased;
+  font-synthesis: none;
   transition:
     background-color var(--duration-state) var(--ease-state),
     color var(--duration-state) var(--ease-state);
@@ -45,7 +42,6 @@ h1 {
   font-size: var(--text-headline-lg-size);
   line-height: var(--text-headline-lg-line);
   font-weight: 600;
-  letter-spacing: -0.2px;
   text-wrap: balance;
 }
 

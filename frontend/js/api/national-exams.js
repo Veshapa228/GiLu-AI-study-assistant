@@ -6,11 +6,12 @@ export function listPastExams() {
   return apiRequest('/national-exams');
 }
 
-/** Start the official test ("official") or a similar one the AI writes ("generated"). */
-export function startNationalExam(examId, kind) {
+/** Start the official test ("official") or a similar one the AI writes ("generated"), which can
+ * be about one topic only. */
+export function startNationalExam(examId, kind, { topic } = {}) {
   return apiRequest(`/national-exams/${encodeURIComponent(examId)}/attempts`, {
     method: 'POST',
-    body: { kind },
+    body: topic ? { kind, topic } : { kind },
     timeoutMs: 180_000,
   });
 }

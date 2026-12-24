@@ -19,13 +19,14 @@
     <link rel="stylesheet" href="/css/base.css" />
     <link rel="stylesheet" href="/css/layout.css" />
     <link rel="stylesheet" href="/css/components.css" />
+    <link rel="stylesheet" href="/css/paper.css" />
     <script src="/js/boot.js"></script>
     <script type="module" src="/js/pages/subjects.js"></script>
   </head>
   <body>
     <a class="skip-link" href="#main" data-i18n="shell.skipToContent">Skip to main content</a>
 
-    <div class="app">
+    <div class="app app--subnav">
       <aside
         id="app-sidebar"
         class="sidebar"
@@ -59,11 +60,6 @@
           <p id="subjects-error" class="form-error" role="alert" hidden></p>
 
           <div id="subjects-empty" class="empty-state" hidden>
-            <span class="empty-state__icon" aria-hidden="true">
-              <svg class="icon icon--lg" focusable="false">
-                <use href="/assets/icons.svg#menu_book"></use>
-              </svg>
-            </span>
             <div class="empty-state__copy">
               <h2 data-i18n="subjects.emptyTitle">No subjects yet</h2>
               <p class="text-body-sm text-muted" data-i18n="subjects.empty">

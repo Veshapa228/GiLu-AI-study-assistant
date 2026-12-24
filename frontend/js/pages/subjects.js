@@ -1,6 +1,7 @@
 import { requireAuth } from '../api/auth.js';
 import { createSubject, listSubjects } from '../api/documents.js';
 import { mountAppShell } from '../components/app-shell.js';
+import { birdScene } from '../components/bird.js';
 import { t } from '../i18n/index.js';
 import { el, icon } from '../utils/dom.js';
 import { errorMessage } from '../utils/errors.js';
@@ -16,6 +17,7 @@ const formError = document.getElementById('subject-form-error');
 const loadingEl = document.getElementById('subjects-loading');
 const listError = document.getElementById('subjects-error');
 const emptyEl = document.getElementById('subjects-empty');
+emptyEl.prepend(birdScene('empty'));
 const gridEl = document.getElementById('subjects-grid');
 
 /** @type {Array<{id: string, name: string, description: string|null, document_count: number}>} */

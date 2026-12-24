@@ -1,14 +1,17 @@
 import { logout, requireAuth } from '../api/auth.js';
 import { apiRequest, ApiError } from '../api/client.js';
 import { mountAppShell } from '../components/app-shell.js';
+import { mountReminderSetting } from '../components/study-reminders.js';
 import { getLanguage, setLanguage, t } from '../i18n/index.js';
 import { errorMessage } from '../utils/errors.js';
 import { confirmAction } from '../components/confirm-dialog.js';
+import { mountParentReport } from '../components/parent-report.js';
 import { initPublicProfile } from './account-public-profile.js';
 import { el } from '../utils/dom.js';
 import { avatar, profileHref } from '../components/avatar.js';
 import { getPreference, setPreference } from '../preferences.js';
-import { getThemePreference, setThemePreference } from '../theme.js';
+import { dateFormat } from '../utils/format.js';
+import { getTextSize, getThemePreference, setTextSize, setThemePreference } from '../theme.js';
 
 const profileForm = document.getElementById('profile-form');
 const passwordForm = document.getElementById('password-form');
@@ -105,7 +108,9 @@ async function init() {
   applyPasswordState(user);
   setUpAppearance(user);
   setUpSwitches();
+  void mountReminderSetting(document.getElementById('study-reminders'));
   void loadConnectedApps();
+  void mountParentReport(document.getElementById('parent-report'));
   await Promise.all([initPublicProfile(), loadUsage()]);
 }
 
@@ -198,6 +203,7 @@ deleteForm.addEventListener('submit', async (event) => {
 const SECTIONS = [
   'account',
   'profile',
+  'parent',
   'appearance',
   'notifications',
   'study',
@@ -305,6 +311,11 @@ function setUpAppearance(user) {
   document.addEventListener('app:themechange', renderTheme);
   renderTheme();
 
+  for (const input of document.querySelectorAll('input[name="text-size"]')) {
+    input.checked = input.value === getTextSize();
+    input.addEventListener('change', () => setTextSize(input.value));
+  }
+
   const select = document.getElementById('settings-language');
   const languageMessage = document.getElementById('language-message');
   select.value = getLanguage();
@@ -346,7 +357,7 @@ function setUpSwitches() {
 // --- connected apps (MCP) ------------------------------------------------------------------
 
 function formatDate(iso) {
-  return new Intl.DateTimeFormat(getLanguage(), { dateStyle: 'medium' }).format(new Date(iso));
+  return dateFormat(getLanguage(), { dateStyle: 'medium' }).format(new Date(iso));
 }
 
 async function loadConnectedApps() {

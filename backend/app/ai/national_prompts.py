@@ -11,6 +11,7 @@ from typing import Any
 SHEET_MARKER = "<<<NATIONAL_EXAM_SHEET_TASK>>>"
 GRADE_MARKER = "<<<NATIONAL_EXAM_GRADE_TASK>>>"
 GENERATE_MARKER = "<<<NATIONAL_EXAM_GENERATE_TASK>>>"
+TOPICS_MARKER = "<<<NATIONAL_EXAM_TOPICS_TASK>>>"
 TEST_START = "<<<TEST>>>"
 TEST_END = "<<<END_TEST>>>"
 KEY_START = "<<<MARKING_SCHEME>>>"
@@ -35,7 +36,24 @@ def _block(start: str, end: str, text: str) -> str:
     return f"{start}\n{text.replace('<<<', '« ').replace('>>>', ' »')}\n{end}"
 
 
-def build_sheet_prompt(test_text: str, key_text: str, variant: str) -> str:
+def build_topics_prompt(*, numbers: list[str], topics: list[str], test_text: str) -> str:
+    """Ask for the topic of each task of a test whose answer sheet has no topics yet."""
+    return f"""{TOPICS_MARKER}
+Below is a Georgian Unified National Exam test (text taken from a PDF, so formulas may be
+garbled). Say which topic each task mainly tests.
+
+Tasks: {json.dumps(numbers, ensure_ascii=False)}
+Topics: {", ".join(topics)}
+
+Return ONLY a JSON object with one topic from the list per task number, for example
+{{"{numbers[0]}": "{topics[0]}"}}. Leave a task out if none of the topics fits.
+{_SAFETY}
+
+{_block(TEST_START, TEST_END, test_text[:TEXT_MAX_CHARS])}
+"""
+
+
+def build_sheet_prompt(test_text: str, key_text: str, variant: str, topics: list[str]) -> str:
     """Ask for the test's answer sheet: every task, its points and type, and the key."""
     return f"""{SHEET_MARKER}
 You read a Georgian Unified National Exam test (text taken from a PDF, so formulas and tables may
@@ -50,6 +68,7 @@ Return ONLY a JSON object:
     {{"number": "<task number as printed, e.g. 7 or 12.3>",
       "points": <points for the task, from the "(n)" before it or the scheme; at least 1>,
       "kind": "choice" or "open",
+      "topic": "<the topic the task mainly tests, one of: {", ".join(topics)}>",
       "options": ["ა","ბ","გ","დ"]  (choice only: the option letters as printed),
       "answer": "<choice only: the correct option letter from the scheme>"}}
   ]}}
@@ -113,9 +132,23 @@ Rules:
 
 
 def build_generate_prompt(
-    *, test_text: str, subject_name: str, choice_count: int, open_count: int
+    *,
+    test_text: str,
+    subject_name: str,
+    choice_count: int,
+    open_count: int,
+    topics: list[str],
 ) -> str:
-    """Ask for a new, shorter test in the same style as an official one."""
+    """Ask for a new, shorter test in the same style as an official one.
+
+    With a single topic, every task is about it: practice for a student's weak topic.
+    """
+    focus = (
+        f'\nThis is practice for one weak topic: EVERY task must test "{topics[0]}", from easier '
+        "to harder, whatever the topics of the official test are.\n"
+        if len(topics) == 1
+        else ""
+    )
     return f"""{GENERATE_MARKER}
 Write a NEW practice test for the Georgian Unified National Exam in {subject_name}, in the same
 style, language, level and topics as the official test below. Do not copy its tasks: write new
@@ -123,18 +156,21 @@ ones that test the same skills.
 
 Return ONLY a JSON object:
 {{"questions": [
-  {{"number": "1", "points": 1, "kind": "choice", "text": "<the task>",
+  {{"number": "1", "points": 1, "kind": "choice", "topic": "<topic>",
+    "text": "<the task>",
     "options": ["<option ა>", "<option ბ>", "<option გ>", "<option დ>"],
     "answer": <index 0-3 of the correct option>,
     "explanation": "<why, one or two sentences>"}},
-  {{"number": "{choice_count + 1}", "points": <2-4>, "kind": "open", "text": "<the task>",
+  {{"number": "{choice_count + 1}", "points": <2-4>, "kind": "open", "topic": "<topic>",
+    "text": "<the task>",
     "rubric": "<the expected answer and how the points are given>"}}
 ]}}
 
 Make exactly {choice_count} "choice" tasks (four options, one correct) followed by exactly
 {open_count} "open" tasks, numbered from 1. Write in the language of the official test. Use plain
 text; write formulas inline (for example x^2 + 3x = 0). Listening tasks are not possible.
-{_SAFETY}
+The "topic" of a task is the one it mainly tests, one of: {", ".join(topics)}.
+{focus}{_SAFETY}
 
 {_block(TEST_START, TEST_END, test_text[:STYLE_SAMPLE_CHARS])}
 """

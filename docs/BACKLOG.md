@@ -24,6 +24,8 @@ when items land or when priorities change.
 | Dedupe Progress nav | Dashboard only (progress lives on home) |
 | `pip-audit` in CI | OSV scan on locked deps |
 | Eval harness stub | `evals/README.md` |
+| Study reminders and "Coming back" | Opt-in reminder emails, days of use, admin overview of who returns (API section 9a) |
+| Weekly parent report | One confirmed parent per student, sent on Sunday evenings (API section 10) |
 | VPS dry-run checklist | Documented in `docs/DEPLOYMENT.md` (live host still ops) |
 
 ## Deferred (needs infra / product approval)
@@ -40,5 +42,5 @@ when items land or when priorities change.
 
 ## Intentionally out of scope
 
-OCR, sharing, social login, payments, editing generated content, email reminders,
+OCR, sharing, social login, payments, editing generated content,
 full-text search in the global search bar.

@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light dark" />
+    <title>Progress — GiLu</title>
+    <link rel="icon" href="/assets/favicon.png" type="image/png" />
+    <link rel="apple-touch-icon" href="/assets/apple-touch-icon.png" />
+    <link
+      rel="preload"
+      href="/assets/fonts/noto-sans-latin.woff2"
+      as="font"
+      type="font/woff2"
+      crossorigin
+    />
+    <link rel="stylesheet" href="/assets/fonts/fonts.css" />
+    <link rel="stylesheet" href="/css/tokens.css" />
+    <link rel="stylesheet" href="/css/base.css" />
+    <link rel="stylesheet" href="/css/layout.css" />
+    <link rel="stylesheet" href="/css/components.css" />
+    <link rel="stylesheet" href="/css/paper.css" />
+    <script src="/js/boot.js"></script>
+    <script type="module" src="/js/pages/progress.js"></script>
+  </head>
+  <body>
+    <a class="skip-link" href="#main" data-i18n="shell.skipToContent">Skip to main content</a>
+
+    <div class="app">
+      <aside
+        id="app-sidebar"
+        class="sidebar"
+        aria-label="Primary navigation"
+        data-i18n-attr="aria-label:shell.primaryNavigation"
+      ></aside>
+
+      <div class="app__column">
+        <header id="app-topbar" class="topbar"></header>
+
+        <main id="main" class="page" tabindex="-1">
+          <section class="page-header" aria-labelledby="page-title">
+            <h1 id="page-title" data-i18n="progress.title">Progress</h1>
+            <p class="text-muted" data-i18n="progress.subtitle">
+              Exam results, quiz scores and the topics to go back to
+            </p>
+          </section>
+
+          <div id="progress-error" class="alert alert--error" role="alert" hidden></div>
+
+          <section
+            id="national-progress"
+            class="card national-dash"
+            aria-labelledby="national-dash-title"
+          ></section>
+
+          <div class="grid grid--main-aside">
+            <section class="card" aria-labelledby="activity-title">
+              <div class="card__header">
+                <div>
+                  <h2 id="activity-title" data-i18n="progress.activityTitle">Last 7 days</h2>
+                  <p class="text-body-sm text-muted" data-i18n="progress.activityDescription">
+                    Study activity recorded from notes, quizzes and flashcards.
+                  </p>
+                </div>
+                <div class="progress-streak">
+                  <span class="text-body-sm text-muted" data-i18n="progress.streak"
+                    >Study streak</span
+                  >
+                  <strong class="tabular-nums">
+                    <span id="stat-streak">—</span>
+                    <span id="stat-streak-unit"></span>
+                  </strong>
+                </div>
+              </div>
+              <div id="activity-chart" class="activity-chart" aria-live="polite"></div>
+            </section>
+
+            <section class="card" aria-labelledby="flash-title">
+              <div class="card__header">
+                <div>
+                  <h2 id="flash-title" data-i18n="progress.flashcardsTitle">Flashcards</h2>
+                  <p class="text-body-sm text-muted" data-i18n="progress.flashcardsDescription">
+                    Learning vs known across your decks.
+                  </p>
+                </div>
+              </div>
+              <dl class="status-list" id="flash-breakdown">
+                <div class="status-list__row">
+                  <dt class="status-list__label" data-i18n="progress.total">Total</dt>
+                  <dd id="flash-total" class="tabular-nums">—</dd>
+                </div>
+                <div class="status-list__row">
+                  <dt class="status-list__label" data-i18n="progress.learning">Learning</dt>
+                  <dd id="flash-learning" class="tabular-nums">—</dd>
+                </div>
+                <div class="status-list__row">
+                  <dt class="status-list__label" data-i18n="progress.known">Known</dt>
+                  <dd id="flash-known" class="tabular-nums">—</dd>
+                </div>
+              </dl>
+            </section>
+          </div>
+
+          <div class="grid grid--main-aside">
+            <section class="card" aria-labelledby="scores-title">
+              <div class="card__header">
+                <div>
+                  <h2 id="scores-title" data-i18n="progress.scoresTitle">Recent quiz scores</h2>
+                  <p class="text-body-sm text-muted" data-i18n="progress.scoresDescription">
+                    Latest completed attempts, newest first.
+                  </p>
+                </div>
+              </div>
+              <div id="scores-list" class="stack"></div>
+            </section>
+
+            <section class="card" aria-labelledby="weak-title">
+              <div class="card__header">
+                <div>
+                  <h2 id="weak-title" data-i18n="progress.weakTitle">Weak topics</h2>
+                  <p class="text-body-sm text-muted" data-i18n="progress.weakDescription">
+                    Topics with the most incorrect quiz answers.
+                  </p>
+                </div>
+              </div>
+              <div id="weak-list" class="stack"></div>
+            </section>
+          </div>
+        </main>
+      </div>
+    </div>
+  </body>
+</html>

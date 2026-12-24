@@ -5,6 +5,7 @@ import { getSharedNote, sharedNotePdfUrl } from '../api/study.js';
 import { mountAuthShell } from '../components/auth-shell.js';
 import { detectLanguage, getLanguage, setLanguage, t } from '../i18n/index.js';
 import { el, icon } from '../utils/dom.js';
+import { dateFormat } from '../utils/format.js';
 import { renderMarkdown } from '../utils/markdown.js';
 
 setLanguage(detectLanguage());
@@ -18,7 +19,7 @@ let note = null;
 let failed = false;
 
 function formatDate(value) {
-  return new Intl.DateTimeFormat(getLanguage() === 'ka' ? 'ka-GE' : 'en-GB', {
+  return dateFormat(getLanguage() === 'ka' ? 'ka' : 'en-GB', {
     day: 'numeric',
     month: 'long',
     year: 'numeric',

@@ -12,6 +12,7 @@ from sqlalchemy import delete, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from app.application.activity import record_visit
 from app.application.usernames import is_username_taken, pick_free_username
 from app.config.settings import Settings
 from app.data.models.user import PendingOAuthSignup, SecurityToken, User, UserSession
@@ -27,6 +28,7 @@ from app.domain.exceptions import (
     ServiceUnavailableError,
     ValidationError,
 )
+from app.domain.georgia_time import georgia_day
 from app.domain.usernames import normalize_username
 from app.domain.word_filter import ensure_clean
 from app.email.sender import EmailMessage, EmailSender
@@ -79,6 +81,8 @@ class SessionTokens:
 class AuthenticatedSession:
     user: User
     session: UserSession
+    # This request was the user's first of the day and wrote an activity row to commit.
+    new_visit: bool = False
 
 
 class AuthService:
@@ -381,13 +385,22 @@ class AuthService:
     def logout(self, user_session: UserSession) -> None:
         self._sessions.delete(user_session)
 
-    def resolve_session(self, raw_session_token: str | None) -> AuthenticatedSession | None:
+    def resolve_session(
+        self, raw_session_token: str | None, *, background: bool = False
+    ) -> AuthenticatedSession | None:
+        """The valid session behind the cookie, or nothing.
+
+        ``background`` marks requests an open page sends by itself: they keep the session alive
+        but do not count as a day on which the student used GiLu.
+        """
         if not raw_session_token:
             return None
-        user_session = self._sessions.get_by_raw_token(raw_session_token)
-        if user_session is None:
-            return None
         now = datetime.now(UTC)
+        today = georgia_day(now)
+        found = self._sessions.get_with_visit(raw_session_token, today)
+        if found is None:
+            return None
+        user_session, visited_today = found
         if not self._session_is_valid(user_session, now=now):
             self._sessions.delete(user_session)
             return None
@@ -406,7 +419,14 @@ class AuthService:
                 when=now,
                 expires_at=min(idle_expiry, absolute_deadline),
             )
-        return AuthenticatedSession(user=user_session.user, session=user_session)
+        # Not tied to the update above: a background request may have made it a moment ago, and
+        # the first real request of the day must still count.
+        new_visit = not background and not visited_today
+        if new_visit:
+            record_visit(self._session, user_session.user_id, today)
+        return AuthenticatedSession(
+            user=user_session.user, session=user_session, new_visit=new_visit
+        )
 
     def _enforce_login_lockout(self, email: str, *, now: datetime) -> None:
         since = now - timedelta(seconds=self._settings.login_lockout_seconds)
@@ -485,6 +505,7 @@ class AuthService:
                 expires_at=min(idle_expiry, absolute_deadline),
             )
         )
+        record_visit(self._session, user.id, georgia_day(now))
         return SessionTokens(session_token=session_token, csrf_token=csrf_token)
 
     def _session_is_valid(self, user_session: UserSession, *, now: datetime) -> bool:

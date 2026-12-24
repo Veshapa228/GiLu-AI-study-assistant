@@ -9,9 +9,12 @@ from typing import Any
 
 import pytest
 from fastapi import FastAPI
+from sqlalchemy import Engine
+from sqlalchemy.orm import Session
 
 from app.application.processing import DocumentProcessor
 from app.config.settings import Settings
+from app.data.models.study import NationalExamAttempt, NationalExamPaper
 from app.main import create_app
 from app.security.cookies import CSRF_COOKIE, CSRF_HEADER
 from tests.document_samples import build_pdf
@@ -471,6 +474,32 @@ def test_national_exam_tests_are_taken_and_graded(
     assert progress["graded"] == 1 and progress["average_percent"] == round(100 * 10 / 13)
     assert progress["subjects"][0]["subject"] == "math"
     assert len(progress["in_progress"]) == 2
+    # Lost: task 6 (1 point) and half of task 8 (2 of 4). The fake AI gives task n the subject's
+    # nth topic.
+    assert [(w["topic"], w["lost"], w["points"]) for w in progress["weak_topics"]] == [
+        ("solid_geometry", 2, 4),
+        ("trigonometry", 1, 1),
+    ]
+    assert progress["subjects"][0]["last_exam_id"] == exam_id
+    assert user_b.get("/api/v1/national-exams/progress").json()["weak_topics"] == []
+    assert body["results"][7]["topic"] == "solid_geometry"
+    assert all("topic" not in q for q in attempt["questions"])  # it could be a hint
+
+    # Practice on one weak topic.
+    def focused(**fields: str) -> Any:
+        return user_a.post(f"/api/v1/national-exams/{exam_id}/attempts", json=fields)
+
+    practice = focused(kind="generated", topic="solid_geometry")
+    assert practice.status_code == 201
+    assert practice.json()["focus_topic"] == "solid_geometry"
+    assert similar["focus_topic"] is None and attempt["focus_topic"] is None
+    handed_in = user_a.post(
+        f"/api/v1/national-exams/attempts/{practice.json()['id']}/submit", json={"answers": {}}
+    ).json()
+    assert {r["topic"] for r in handed_in["results"]} == {"solid_geometry"}
+    user_a.delete(f"/api/v1/national-exams/attempts/{practice.json()['id']}")
+    assert focused(kind="generated", topic="cooking").status_code == 422
+    assert focused(kind="official", topic="solid_geometry").status_code == 422
 
     deleted = user_a.delete(f"/api/v1/national-exams/attempts/{second.json()['id']}")
     assert deleted.status_code == 204
@@ -523,3 +552,35 @@ def test_national_exam_written_answers_can_be_photos(
 
     assert user_a.delete(base).status_code == 204
     assert user_a.get(photo["url"]).status_code == 404
+
+
+def test_older_national_exam_papers_and_results_get_topics(
+    user_a: UserClient, engine: Engine, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Papers and results saved before topics existed are filled in when the test is next used."""
+    from app.application import national_exams
+
+    monkeypatch.setattr(
+        national_exams,
+        "_download",
+        lambda url, *, max_bytes: build_pdf("Mathematics national exam task text. " * 20),
+    )
+    start = "/api/v1/national-exams/2026-math-1/attempts"
+    attempt = user_a.post(start, json={}).json()
+    user_a.post(f"/api/v1/national-exams/attempts/{attempt['id']}/submit", json={"answers": {}})
+
+    def strip(tasks: list[dict[str, Any]]) -> list[dict[str, Any]]:
+        return [{k: v for k, v in task.items() if k != "topic"} for task in tasks]
+
+    with Session(engine) as session:
+        paper = session.get_one(NationalExamPaper, "2026-math-1")
+        paper.sheet = {**paper.sheet, "questions": strip(paper.sheet["questions"])}
+        saved = session.get_one(NationalExamAttempt, uuid.UUID(attempt["id"]))
+        saved.questions, saved.results = strip(saved.questions), strip(saved.results or [])
+        session.commit()
+    progress = "/api/v1/national-exams/progress"
+    assert user_a.get(progress).json()["weak_topics"] == []
+    assert user_a.post(start, json={}).status_code == 201
+    assert user_a.get(progress).json()["weak_topics"][0]["lost"] == 4
+    old = user_a.get(f"/api/v1/national-exams/attempts/{attempt['id']}").json()
+    assert old["results"][0]["topic"] == "numbers"

@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light dark" />
+    <title>Weekly study report — GiLu</title>
+    <meta name="robots" content="noindex" />
+    <link rel="icon" href="/assets/favicon.png" type="image/png" />
+    <link rel="apple-touch-icon" href="/assets/apple-touch-icon.png" />
+    <link
+      rel="preload"
+      href="/assets/fonts/noto-sans-latin.woff2"
+      as="font"
+      type="font/woff2"
+      crossorigin
+    />
+    <link rel="stylesheet" href="/assets/fonts/fonts.css" />
+    <link rel="stylesheet" href="/css/tokens.css" />
+    <link rel="stylesheet" href="/css/base.css" />
+    <link rel="stylesheet" href="/css/components.css" />
+    <link rel="stylesheet" href="/css/paper.css" />
+    <script src="/js/boot.js"></script>
+    <script type="module" src="/js/pages/parent-report.js"></script>
+  </head>
+  <body class="auth-body">
+    <a class="skip-link" href="#main" data-i18n="shell.skipToContent">Skip to main content</a>
+    <div class="auth-layout">
+      <aside
+        id="auth-hero"
+        class="auth-hero"
+        aria-label="About GiLu"
+        data-i18n-attr="aria-label:app.name"
+      ></aside>
+      <div class="auth-layout__main">
+        <div id="auth-toolbar" class="auth-toolbar"></div>
+        <main id="main" class="auth-page" tabindex="-1">
+          <div class="card auth-card">
+            <div class="auth-card__header">
+              <h1
+                id="parent-title"
+                class="auth-card__title"
+                tabindex="-1"
+                data-i18n="parentReport.pageTitle"
+              >
+                Weekly study report
+              </h1>
+              <div id="parent-text" class="parent-report" role="status">
+                <p data-i18n="common.loading">Loading…</p>
+              </div>
+            </div>
+            <div id="parent-actions" class="parent-report"></div>
+            <p id="parent-error" class="parent-report__message" role="alert"></p>
+          </div>
+        </main>
+      </div>
+    </div>
+  </body>
+</html>

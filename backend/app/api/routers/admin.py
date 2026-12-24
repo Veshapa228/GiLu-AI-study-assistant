@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from datetime import date
 from typing import Annotated
 from uuid import UUID
 
@@ -10,6 +11,7 @@ from fastapi import APIRouter, Query, status
 from app.api.auth_http import user_response
 from app.api.dependencies import AdminAuthDep, AdminServiceDep, DbSessionDep, StorageDep
 from app.api.routers.messages import message_out, public_user
+from app.application import coming_back
 from app.application.messages import MessageModerationService
 from app.data.repositories.users import UserFilter
 from app.domain.enums import UserRole
@@ -20,6 +22,13 @@ from app.schemas.auth import (
     AdminUsageResponse,
     AdminUserListResponse,
     UserResponse,
+)
+from app.schemas.coming_back import (
+    CameBackOut,
+    ComingBackOut,
+    StudentOut,
+    StudentPageOut,
+    WeekActivityOut,
 )
 from app.schemas.social import MessageReportListOut, MessageReportOut, ResolveReportIn
 
@@ -49,6 +58,49 @@ def list_users(
 @router.get("/usage", response_model=AdminUsageResponse)
 def usage(_auth: AdminAuthDep, admin_service: AdminServiceDep) -> AdminUsageResponse:
     return AdminUsageResponse(**admin_service.usage_summary())
+
+
+@router.get("/retention")
+def retention(
+    _auth: AdminAuthDep,
+    session: DbSessionDep,
+    first_day: Annotated[date | None, Query(alias="from")] = None,
+    last_day: Annotated[date | None, Query(alias="to")] = None,
+    limit: Annotated[int, Query(ge=1, le=100)] = 20,
+    offset: Annotated[int, Query(ge=0)] = 0,
+) -> ComingBackOut:
+    """Who signed up in this period and who came back, without any of their content."""
+    report = coming_back.report(session, first_day=first_day, last_day=last_day)
+    return ComingBackOut(
+        first_day=report.first_day,
+        last_day=report.last_day,
+        today=report.today,
+        signed_up=report.signed_up,
+        took_test=report.took_test,
+        active_today=report.active_today,
+        active_last_7_days=report.active_last_7_days,
+        came_back=[CameBackOut.model_validate(item) for item in report.came_back],
+        weeks=[WeekActivityOut.model_validate(week) for week in report.weeks],
+        students=StudentPageOut(
+            items=[
+                StudentOut(
+                    id=student.id,
+                    display_name=student.display_name,
+                    username=student.username,
+                    signed_up=student.signed_up,
+                    active_days=len(student.days),
+                    tests_finished=student.tests_finished,
+                    last_active=student.last_active,
+                    quiet_days=student.quiet_days(report.today),
+                    status=student.status(report.today),
+                )
+                for student in report.students[offset : offset + limit]
+            ],
+            total=len(report.students),
+            limit=limit,
+            offset=offset,
+        ),
+    )
 
 
 @router.patch("/users/{user_id}", response_model=UserResponse)

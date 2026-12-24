@@ -3,55 +3,34 @@
 // them so the brand panel, language picker and theme toggle match the signed-in app shell.
 
 import { createLanguageMenu } from './language-menu.js';
+import { deskPaper } from './paper.js';
 import { t, translatePage } from '../i18n/index.js';
 import { followSystemTheme, getTheme, toggleTheme } from '../theme.js';
 import { el, icon } from '../utils/dom.js';
 
-const FEATURES = [
-  { icon: 'upload_file', key: 'authHero.featureDocuments' },
-  { icon: 'forum', key: 'authHero.featureChat' },
-  { icon: 'quiz', key: 'authHero.featureQuizzes' },
-  { icon: 'insights', key: 'authHero.featureProgress' },
-];
-
 function buildHero(hero) {
-  const brand = el('a', { className: 'brand brand--on-gradient', attrs: { href: '/' } }, [
-    el('span', { className: 'brand__mark brand__mark--glass' }, [
+  const brand = el('a', { className: 'brand', attrs: { href: '/' } }, [
+    el('span', { className: 'brand__mark' }, [
       el('img', { attrs: { src: '/assets/logo-mark.png', alt: '', width: '36', height: '36' } }),
     ]),
     el('span', { className: 'brand__name', attrs: { 'data-i18n': 'app.name' } }),
   ]);
 
-  const features = el(
-    'ul',
-    { className: 'auth-hero__features' },
-    FEATURES.map((feature, index) => {
-      const item = el('li', { className: 'auth-hero__feature' }, [
-        el('span', { className: 'auth-hero__feature-icon' }, [icon(feature.icon)]),
-        el('span', { attrs: { 'data-i18n': feature.key } }),
-      ]);
-      // Set through the CSSOM: the CSP (style-src 'self') blocks inline style attributes.
-      item.style.setProperty('--i', String(index));
-      return item;
-    }),
-  );
+  let desk = deskPaper();
+  document.addEventListener('app:languagechange', () => {
+    const next = deskPaper();
+    desk.replaceWith(next);
+    desk = next;
+  });
 
   hero.replaceChildren(
-    el('div', {
-      className: 'auth-hero__orb auth-hero__orb--one',
-      attrs: { 'aria-hidden': 'true' },
-    }),
-    el('div', {
-      className: 'auth-hero__orb auth-hero__orb--two',
-      attrs: { 'aria-hidden': 'true' },
-    }),
     el('div', { className: 'auth-hero__content' }, [
       brand,
       el('div', { className: 'auth-hero__copy' }, [
         el('p', { className: 'auth-hero__title', attrs: { 'data-i18n': 'authHero.title' } }),
         el('p', { className: 'auth-hero__subtitle', attrs: { 'data-i18n': 'authHero.subtitle' } }),
       ]),
-      features,
+      desk,
     ]),
   );
 }

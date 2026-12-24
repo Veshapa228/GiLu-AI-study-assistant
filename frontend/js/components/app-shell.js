@@ -21,21 +21,39 @@ import {
 import { followSystemTheme, getTheme, toggleTheme } from '../theme.js';
 import { el, icon } from '../utils/dom.js';
 
+// Exams come first. A group opens its first page and shows its pages as a second row of tabs;
+// those pages carry the app--subnav class in their HTML so the header keeps its height.
 const NAV_ITEMS = [
   { id: 'dashboard', href: '/', icon: 'dashboard', activeIcon: 'dashboard-fill' },
-  { id: 'subjects', href: '/subjects.html', icon: 'menu_book' },
-  { id: 'chat', href: '/chat.html', icon: 'forum' },
-  { id: 'notes', href: '/notes.html', icon: 'description' },
-  { id: 'quizzes', href: '/quizzes.html', icon: 'quiz' },
-  { id: 'flashcards', href: '/flashcards.html', icon: 'style' },
   { id: 'exams', href: '/exams.html', icon: 'school' },
-  { id: 'messages', href: '/messages.html', icon: 'chat', countId: 'messages' },
-  { id: 'competitions', href: '/competitions.html', icon: 'emoji_events' },
+  {
+    id: 'practice',
+    children: [
+      { id: 'quizzes', href: '/quizzes.html', icon: 'quiz' },
+      { id: 'flashcards', href: '/flashcards.html', icon: 'style' },
+    ],
+  },
+  {
+    id: 'materials',
+    children: [
+      { id: 'subjects', href: '/subjects.html', icon: 'menu_book' },
+      { id: 'notes', href: '/notes.html', icon: 'description' },
+    ],
+  },
+  { id: 'chat', href: '/chat.html', icon: 'forum' },
+  { id: 'progress', href: '/progress.html', icon: 'insights' },
+  {
+    id: 'social',
+    countId: 'messages',
+    children: [
+      { id: 'friends', href: '/friends.html', icon: 'group' },
+      { id: 'messages', href: '/messages.html', icon: 'chat', countId: 'messages' },
+      { id: 'competitions', href: '/competitions.html', icon: 'emoji_events' },
+    ],
+  },
 ];
 const SETTINGS_ITEM = { id: 'settings', href: '/settings.html', icon: 'settings' };
 const PROFILE_ITEM = { id: 'profile', href: '/profile.html', icon: 'badge' };
-// Friends lives behind the add-friend icon in the top bar instead of the page menu.
-const FRIENDS_ITEM = { id: 'friends', href: '/friends.html', icon: 'group' };
 const ADMIN_ITEM = { id: 'admin', href: '/admin.html', icon: 'dns' };
 
 // Matches the CSS breakpoint where navigation moves from the drawer to the top bar.
@@ -112,16 +130,58 @@ function navItem(item, activeId) {
   return el('li', {}, [link]);
 }
 
-/** One pill tab in the desktop navigation row. */
+/** One tab in the desktop navigation row. A group is current while any of its pages is open. */
 function topNavItem(item, activeId) {
-  const attrs = { href: item.href };
+  const attrs = { href: item.href ?? item.children[0].href };
   if (item.id === activeId) attrs['aria-current'] = 'page';
+  else if (item.children?.some((child) => child.id === activeId)) attrs['aria-current'] = 'true';
   return el('li', {}, [
     el('a', { className: 'topnav__link', attrs }, [
       el('span', { attrs: { 'data-i18n': `nav.${item.id}` } }),
       item.countId ? navCount(item.countId) : null,
     ]),
   ]);
+}
+
+/** Second row of tabs: the pages of the current group, or null outside a group. */
+function createSubnav(activeId) {
+  const group = NAV_ITEMS.find((item) => item.children?.some((child) => child.id === activeId));
+  if (!group) return null;
+  return el(
+    'nav',
+    { className: 'subnav', attrs: { 'data-i18n-attr': `aria-label:nav.${group.id}` } },
+    [
+      el(
+        'ul',
+        {},
+        group.children.map((child) => {
+          const attrs = { href: child.href };
+          if (child.id === activeId) attrs['aria-current'] = 'page';
+          return el('li', {}, [
+            el('a', { attrs }, [
+              el('span', { attrs: { 'data-i18n': `nav.${child.id}` } }),
+              child.countId ? navCount(child.countId) : null,
+            ]),
+          ]);
+        }),
+      ),
+    ],
+  );
+}
+
+/** Drawer entries: a group is a small heading with its pages under it. */
+function drawerItems(items, activeId) {
+  return items.flatMap((item, index) => {
+    if (!item.children) {
+      const entry = navItem(item, activeId);
+      if (items[index - 1]?.children) entry.classList.add('nav-list__after-group');
+      return [entry];
+    }
+    return [
+      el('li', { className: 'nav-list__heading', attrs: { 'data-i18n': `nav.${item.id}` } }),
+      ...item.children.map((child) => navItem(child, activeId)),
+    ];
+  });
 }
 
 function createBrand() {
@@ -193,11 +253,7 @@ function buildSidebar(sidebar, activeNav, drawer, user) {
   const brand = createBrand();
 
   const mainNav = el('nav', { attrs: { 'data-i18n-attr': 'aria-label:shell.mainMenu' } }, [
-    el(
-      'ul',
-      { className: 'nav-list' },
-      sidebarNavItems(user).map((item) => navItem(item, activeNav)),
-    ),
+    el('ul', { className: 'nav-list' }, drawerItems(sidebarNavItems(user), activeNav)),
   ]);
 
   sidebar.replaceChildren(
@@ -207,7 +263,6 @@ function buildSidebar(sidebar, activeNav, drawer, user) {
     ]),
     el('div', { className: 'sidebar__section sidebar__section--bottom' }, [
       el('ul', { className: 'nav-list' }, [
-        navItem(FRIENDS_ITEM, activeNav),
         navItem({ ...PROFILE_ITEM, href: ownProfileHref(user) }, activeNav),
         navItem(SETTINGS_ITEM, activeNav),
       ]),
@@ -328,15 +383,6 @@ function buildTopbar(header, drawer, activeNav, user) {
     [icon('settings')],
   );
 
-  const friendsAttrs = {
-    href: FRIENDS_ITEM.href,
-    'data-i18n-attr': 'aria-label:shell.friendsButton;title:shell.friendsButton',
-  };
-  if (activeNav === FRIENDS_ITEM.id) friendsAttrs['aria-current'] = 'page';
-  const friendsLink = el('a', { className: 'icon-button topbar__friends', attrs: friendsAttrs }, [
-    icon('person_add'),
-  ]);
-
   const topNav = el(
     'nav',
     { className: 'topbar__nav', attrs: { 'data-i18n-attr': 'aria-label:shell.mainMenu' } },
@@ -362,7 +408,6 @@ function buildTopbar(header, drawer, activeNav, user) {
       el('div', { className: 'topbar__brand' }, [createBrand()]),
       searchMount,
       el('div', { className: 'topbar__actions' }, [
-        friendsLink,
         notifMount,
         languagePicker,
         themeButton,
@@ -371,6 +416,7 @@ function buildTopbar(header, drawer, activeNav, user) {
       ]),
     ]),
     topNav,
+    ...[createSubnav(activeNav)].filter(Boolean),
   );
 }
 

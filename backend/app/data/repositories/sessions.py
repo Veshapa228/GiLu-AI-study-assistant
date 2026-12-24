@@ -3,12 +3,13 @@
 from __future__ import annotations
 
 import uuid
-from datetime import datetime
+from datetime import date, datetime
 
-from sqlalchemy import delete, select
+from sqlalchemy import delete, exists, select
 from sqlalchemy.engine import CursorResult
 from sqlalchemy.orm import Session, joinedload
 
+from app.data.models.engagement import UserActivityDay
 from app.data.models.user import UserSession
 from app.security.tokens import hash_token
 
@@ -30,6 +31,21 @@ class SessionRepository:
             .options(joinedload(UserSession.user))
         )
         return self._session.scalars(statement).unique().one_or_none()
+
+    def get_with_visit(self, raw_token: str, day: date) -> tuple[UserSession, bool] | None:
+        """The session, and whether its user already has an activity row for ``day``.
+
+        Asked in one query because every signed-in request does this.
+        """
+        visited = exists().where(
+            UserActivityDay.user_id == UserSession.user_id, UserActivityDay.day == day
+        )
+        row = self._session.execute(
+            select(UserSession, visited)
+            .where(UserSession.token_hash == hash_token(raw_token))
+            .options(joinedload(UserSession.user))
+        ).one_or_none()
+        return None if row is None else (row[0], bool(row[1]))
 
     def touch(self, user_session: UserSession, *, when: datetime, expires_at: datetime) -> None:
         user_session.last_seen_at = when

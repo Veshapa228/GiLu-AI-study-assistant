@@ -28,6 +28,7 @@ import {
 } from './message-parts.js';
 import { confirmAction, showNotice } from './confirm-dialog.js';
 import { getPreference } from '../preferences.js';
+import { dateFormat } from '../utils/format.js';
 
 const STORAGE_KEY = 'studymint.chatDock';
 const POLL_MS = 3000;
@@ -116,7 +117,7 @@ export async function openChat({ threadId, userId }) {
 function formatTime(iso) {
   const date = new Date(iso);
   const sameDay = date.toDateString() === new Date().toDateString();
-  return new Intl.DateTimeFormat(getLanguage(), {
+  return dateFormat(getLanguage(), {
     ...(sameDay ? {} : { day: 'numeric', month: 'short' }),
     hour: '2-digit',
     minute: '2-digit',
@@ -524,7 +525,7 @@ function rowTime(iso) {
   if (!iso) return '';
   const date = new Date(iso);
   const sameDay = date.toDateString() === new Date().toDateString();
-  return new Intl.DateTimeFormat(
+  return dateFormat(
     getLanguage(),
     sameDay
       ? { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }

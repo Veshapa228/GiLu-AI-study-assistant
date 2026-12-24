@@ -341,6 +341,21 @@ SSE events from `POST .../messages`:
 `suggested_action` is an i18n key (`progress.action.*`) translated by the frontend.
 Quiz and deck links use `?id=` so the target page can open that resource directly.
 
+### National exam topics
+
+Every task of a national exam test belongs to one topic from a fixed list per subject
+(`app/domain/exam_topics.py`; the web app has the names under `national.topic.*`). The topic is
+returned with the results only, never while the test is open, because it could be a hint.
+
+| Method | Path | Added |
+|---|---|---|
+| `GET` | `/national-exams/progress` | `weak_topics`: `[{ subject, topic, lost, points, tasks }]`, most points lost first, from the 5 latest graded tests of each subject; `subjects[].last_exam_id` |
+| `GET` | `/national-exams/attempts/{id}` | `results[].topic`; `focus_topic` (set when a practice test is about one topic) |
+| `POST` | `/national-exams/{exam_id}/attempts` | optional `topic` with `kind: "generated"`: practice on that topic only. Unknown topic, or `listening` → `422` |
+
+Tests read before topics existed get them the next time someone starts them (one extra AI call per
+test, once).
+
 ## 7. Search (Phase 10 contracts)
 
 > **Status:** Implemented. Session required. Matches names/titles only (FR-SEARCH-1) — not
@@ -393,7 +408,68 @@ Only names/titles (and document filenames) are searched — not subject descript
 | Concurrency | Check-then-use without reservation; two parallel requests near the limit can both pass. Acceptable at current scale. |
 | Chat coupling | Grounded chat needs query embedding, so chat requires **both** chat and embedding headroom. Exhausted embed quota also blocks chat/notes/quiz/deck generation even if chat tokens remain. |
 
-## 10. Contract change process
+## 9a. Study reminders and coming back
+
+> **Status:** Implemented. Reminder emails are opt-in. The worker sends them between 17:00 and
+> 20:00 in Georgia to verified, active, not banned students with no visit on the last 3 full
+> calendar days (last visit on Monday: the earliest email is on Friday). At most one every 72
+> hours; after 3 without a visit they stop until the student comes back. All days are calendar
+> days in Georgia (UTC+4).
+
+| Method | Path | Auth | Success |
+|---|---|---|---|
+| `GET` | `/reminders` | 🔒 | `200` `{ enabled }`: `true`, `false`, or `null` when the student was not asked yet |
+| `PUT` | `/reminders` | 🔒 | Body `{ enabled: true \| false }`. `200` `{ enabled }` |
+| `POST` | `/reminders/stop` | none | Body `{ token }` from the email link. `204`, also when already off; `404` for an unknown token. There is no `GET`: mail scanners open links |
+| `GET` | `/admin/retention?from=&to=&limit=&offset=` | 🔒🛡️ | `200`, see below. `from`/`to` are sign-up dates (`YYYY-MM-DD`, both included, at most 366 days, default the last 60 days); `limit` 1-100 (20) and `offset` page the students |
+
+`GET /admin/retention` returns `{ from, to, today, signed_up, took_test, active_today,
+active_last_7_days, came_back, weeks, students }`. Administrators are left out of every number.
+
+| Field | Meaning |
+|---|---|
+| `signed_up` | Accounts created in the period, including ones that never confirmed their email |
+| `took_test` | Of those, students with at least one graded national exam test |
+| `active_today`, `active_last_7_days` | Of those, students with a visit today, or today or in the 6 days before |
+| `came_back[]` | `{ day, first_day, last_day, returned, eligible }`. Day 1 = a visit on the day after sign-up; day 7 = on any of days 7-13; day 14 = on any of days 14-20. `eligible` counts only students for whom all those days are over |
+| `weeks[]` | `{ start, end, active, signed_up }`, Monday to Sunday, newest first, at most 12, none before the first sign-up. `signed_up` = students of the period who had signed up by the end of that week |
+| `students` | `{ items, total, limit, offset }`; items are `{ id, display_name, username, signed_up, active_days, tests_finished, last_active, quiet_days, status }`. `status`: `slipping` (last visit 3-13 days ago), `away` (14 or more), `active`; in that order, most recently seen first |
+
+A **visit** is any signed-in request except those open pages repeat by themselves (unread counts,
+message threads, an open competition room, documents being processed). The list is
+`BACKGROUND_REQUESTS` in `backend/app/application/activity.py`: **add new polling endpoints there**,
+or a forgotten open tab will count as a student who came back.
+
+## 10. Weekly parent report
+
+> **Status:** Implemented. A student invites one parent by email. The parent gets nothing but that
+> invitation until they confirm, and can stop the emails without an account. The worker sends the
+> report on Sundays from 18:00 in Georgia; a week that is more than 24 hours late is skipped, and
+> a failed delivery is tried again after an hour. The text is made from saved results, without AI.
+
+| Method | Path | Auth | Success |
+|---|---|---|---|
+| `GET` | `/parent-report` | 🔒 | `200` `{ status, email, language, invited_at, last_report_at }` |
+| `PUT` | `/parent-report` `{ email, language }` | 🔒 + CSRF | `200` same object. A new address gets an invitation; the same address only saves the language |
+| `POST` | `/parent-report/resend` | 🔒 + CSRF | `200` same object |
+| `DELETE` | `/parent-report` | 🔒 + CSRF | `204` |
+| `GET` | `/parent-report/preview?language` | 🔒 | `200` `{ language, heading, period, sections: [ { title, paragraphs, items } ] }` |
+| `GET` | `/public/parent-report?token` | — | `200` `{ student_name, status, language }`; changes nothing |
+| `POST` | `/public/parent-report/confirm` `{ token }` | — | `200` same object |
+| `POST` | `/public/parent-report/stop` `{ token }` | — | `200` same object |
+
+`status` is `none` (students only), `pending`, `active` or `stopped`; `language` is `en` or `ka`.
+Emails link to `{APP_ORIGIN}/parent-report.html?token=…&action=confirm|stop`, which asks for a
+button press. An unknown token returns `404`.
+
+`details.reason` on errors: `parent_email_invalid`, `parent_own_email`,
+`parent_email_unavailable` (this address said no before, from any account; the reason is not
+revealed), `parent_invite_limit` (`429`; 4 invitations a day per student, 3 per address),
+`parent_invite_failed` (`503`), `parent_confirmed` and `parent_stopped` (`409`). After a stop the
+student can remove the parent or invite another one; the address stays blocked for every account
+(`blocked_report_emails` keeps only its hash, also after the student's account is deleted).
+
+## 11. Contract change process
 
 
 1. Propose the change in the pull request description (and update this file).

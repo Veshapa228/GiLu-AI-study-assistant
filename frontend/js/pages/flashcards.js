@@ -39,7 +39,6 @@ async function load() {
   if (!data.items.length) {
     listEl.replaceChildren(
       emptyState({
-        iconName: 'style',
         title: t('flashcards.emptyTitle'),
         text: t('flashcards.empty'),
         action: el(

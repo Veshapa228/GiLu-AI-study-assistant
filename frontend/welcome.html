@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light dark" />
+    <meta
+      name="description"
+      content="Take a national exam test, photograph your handwritten answers, and see what to fix in each task."
+    />
+    <title>GiLu — national exam practice</title>
+    <link rel="icon" href="/assets/favicon.png" type="image/png" />
+    <link rel="apple-touch-icon" href="/assets/apple-touch-icon.png" />
+    <link rel="stylesheet" href="/assets/fonts/fonts.css" />
+    <link rel="stylesheet" href="/css/tokens.css" />
+    <link rel="stylesheet" href="/css/base.css" />
+    <link rel="stylesheet" href="/css/components.css" />
+    <link rel="stylesheet" href="/css/paper.css" />
+    <script src="/js/boot.js"></script>
+    <script type="module" src="/js/pages/welcome.js"></script>
+  </head>
+  <body>
+    <a class="skip-link" href="#main" data-i18n="shell.skipToContent">Skip to main content</a>
+    <div class="welcome">
+      <header class="welcome__top">
+        <a class="brand" href="/welcome.html">
+          <span class="brand__mark">
+            <img src="/assets/logo-mark.png" alt="" width="36" height="36" />
+          </span>
+          <span data-i18n="app.name">GiLu</span>
+        </a>
+        <div class="welcome__tools">
+          <div id="auth-toolbar" class="auth-toolbar"></div>
+          <a class="button button--secondary" href="/login.html" data-i18n="welcome.login"
+            >Log in</a
+          >
+        </div>
+      </header>
+
+      <main id="main" tabindex="-1">
+        <section class="welcome__hero">
+          <div class="welcome__copy">
+            <h1 data-i18n="welcome.title">
+              Find out where you lose points before the national exams
+            </h1>
+            <p class="welcome__lead" data-i18n="welcome.subtitle">
+              Take a test, photograph your handwritten answers, and see what to fix in each task
+            </p>
+            <div class="welcome__actions">
+              <a class="button button--primary" href="/register.html" data-i18n="welcome.start"
+                >Create an account</a
+              >
+              <a class="welcome__login" href="/login.html" data-i18n="welcome.login">Log in</a>
+            </div>
+          </div>
+          <div id="welcome-paper"></div>
+        </section>
+
+        <section class="welcome__section" aria-labelledby="how-title">
+          <h2 id="how-title" data-i18n="welcome.howTitle">How it works</h2>
+          <ol class="welcome__steps">
+            <li>
+              <h3 data-i18n="welcome.step1Title">Choose a test</h3>
+              <p data-i18n="welcome.step1Text"></p>
+            </li>
+            <li>
+              <h3 data-i18n="welcome.step2Title">Answer your way</h3>
+              <p data-i18n="welcome.step2Text"></p>
+            </li>
+            <li>
+              <h3 data-i18n="welcome.step3Title">Get it back marked</h3>
+              <p data-i18n="welcome.step3Text"></p>
+            </li>
+          </ol>
+        </section>
+
+        <section class="welcome__section" aria-labelledby="subjects-title">
+          <h2 id="subjects-title" data-i18n="welcome.subjectsTitle">
+            Georgian, maths and English first
+          </h2>
+          <p class="welcome__text" data-i18n="welcome.subjectsText"></p>
+        </section>
+      </main>
+
+      <footer class="welcome__foot">
+        <p data-i18n="welcome.note"></p>
+        <nav>
+          <a href="/terms.html" data-i18n="terms.title">Terms</a>
+          <a href="/privacy.html" data-i18n="privacy.title">Privacy</a>
+        </nav>
+      </footer>
+    </div>
+  </body>
+</html>
